@@ -273,6 +273,21 @@ class KnowledgeContractTests(unittest.TestCase):
         self.assertIn("**Not proven**", proof)
         self.assertIn("does not replace", self.section(delivery, "## Also report"))
 
+    def test_delivery_requires_visual_proof_for_user_visible_changes(self):
+        proof = self.section(self.read("knowledge/delivery.md"), "## Proof")
+
+        self.assertIn("**Visual proof.**", proof)
+        self.assertIn("user-visible surface", proof)
+        self.assertIn("Passing tests do not replace it", proof)
+        self.assertIn("the documentation shows the capture too", proof)
+
+    def test_pull_request_report_shows_captures_outside_details(self):
+        report = self.section(self.read("knowledge/github.md"), "## Pull request report")
+
+        self.assertIn("    ## Captures", report)
+        self.assertLess(report.index("    ## Captures"), report.index("    <details><summary>Proof of delivery</summary>"))
+        self.assertIn("Never put captures inside `<details>`", report)
+
     def test_pull_request_report_is_compact_with_visible_risks_and_collapsed_detail(self):
         github = self.read("knowledge/github.md")
         report = self.section(github, "## Pull request report")

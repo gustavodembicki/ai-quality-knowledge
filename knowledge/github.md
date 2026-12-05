@@ -15,6 +15,27 @@
 ## Commits and pull requests
 
 - Keep each commit focused; explain why in the message when it is not obvious. Never claim tests that did not run.
-- In a pull request description, follow the repository template and include why, what changed, the proof from delivery, risks, and rollout or rollback when relevant.
+- Write the pull request description with the report below.
 - After publishing, report CI exactly — passing, failing, pending, or skipped. Work is not ready until required checks pass.
 - Do not merge, close, release, or resolve another person's conversation unless requested.
+
+## Pull request report
+
+Use this structure for every pull request description. When the repository's own template takes precedence, place the same content under its headings rather than dropping any of it.
+
+    ## Problem
+    What is wrong or missing, who is affected, and why it matters. Link the issue or contract intent.
+
+    ## Solution
+    What changed and why this approach, including alternatives rejected when material.
+
+    ## Production Impact
+    Behavior, compatibility, data, performance, and security effects; rollout, rollback, and migration steps. Write "None" with the reason when there is no impact.
+
+    ## Proof of Delivery
+    The proof table from `delivery.md`: each acceptance criterion with its executed evidence and result, plus regression checks and CI status.
+
+    ## Not Verified / Risks
+    What was not proven and why, residual risks, and for high-risk changes the parts of the diff that need human review.
+
+Keep each section short. Never claim a result in the report that did not happen.

@@ -1,6 +1,6 @@
 # AI Quality Knowledge
 
-A vendor-neutral quality contract for AI coding agents, with safe adapters for Codex, Claude Code, Devin CLI, and pi.
+A vendor-neutral quality contract for AI coding agents. One generic installation works for any agent that reads an instruction file; thin adapters point Codex, Claude Code, Devin CLI, and pi at it.
 
 ## Intent
 
@@ -26,7 +26,7 @@ The agent loads only the relevant files from [`knowledge/`](knowledge/):
 | [`loop.md`](knowledge/loop.md) | The bounded implement → verify → review cycle |
 | [`delivery.md`](knowledge/delivery.md) | Status and proof per acceptance criterion |
 | [`continuity.md`](knowledge/continuity.md) | Session boundaries, process state, handoffs, and context budgeting |
-| [`github.md`](knowledge/github.md) | Git, commits, branches, pull requests, and CI |
+| [`github.md`](knowledge/github.md) | Git, commits, branches, CI, and the pull request report (Problem, Solution, Production Impact, Proof of Delivery, Not Verified / Risks) |
 | [`grill-me.md`](knowledge/grill-me.md) | Explicit one-question-at-a-time design interrogation |
 
 A natively resumed session may restore its conversation history. A fresh session cannot recover a previous internal state: it rebuilds context from persistent rules, current project evidence, and any explicit handoff. The contract, cycle count, and proof results are the process state to carry across boundaries; the cycle count does not reset with a new session.
@@ -35,7 +35,7 @@ A natively resumed session may restore its conversation history. A fresh session
 
 - Python `3.14.6`, pinned in [`.tool-versions`](.tool-versions).
 - No third-party Python packages.
-- A supported CLI only when installing the adapter for that CLI.
+- No specific CLI: the generic core works with any agent that reads an instruction file.
 
 With asdf installed:
 
@@ -54,66 +54,45 @@ python3 scripts/validate_knowledge.py .
 
 The tests also assert the process contract itself (phases, tiers, cycle limit, mandatory return, proof table). The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials.
 
-## Preview an installation
+## Installation model
 
-Always preview changes first:
+There is one core and one shared payload per scope. Tool adapters only make the file each CLI already reads point at that core.
 
-```bash
-python3 scripts/apply_knowledge.py \
-  --tool all \
-  --scope user \
-  --dry-run
-```
-
-Choose one tool with `--tool codex`, `--tool claude`, `--tool devin`, or `--tool pi`.
-
-## Install for the current user
-
-Install globally for all supported CLIs:
-
-```bash
-python3 scripts/apply_knowledge.py --tool all --scope user
-```
-
-Native destinations are used:
-
-| Tool | Global instruction file | Managed payload |
+| Scope | Shared payload | Generic entry point |
 |---|---|---|
-| Codex | `$CODEX_HOME/AGENTS.md`, defaulting to `~/.codex/AGENTS.md` | `$CODEX_HOME/ai-quality-knowledge/` |
-| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/ai-quality-knowledge/` |
-| Devin CLI | `$XDG_CONFIG_HOME/devin/AGENTS.md`, defaulting to `~/.config/devin/AGENTS.md` | The adjacent `ai-quality-knowledge/` directory |
-| pi | `$PI_CODING_AGENT_DIR/AGENTS.md`, defaulting to `~/.pi/agent/AGENTS.md` | `$PI_CODING_AGENT_DIR/ai-quality-knowledge/` |
+| User | `~/.ai-quality-knowledge/`, or `$AI_QUALITY_KNOWLEDGE_HOME` | `~/.ai-quality-knowledge/AGENTS.md` |
+| Project | `<project>/.ai-quality-knowledge/` | `<project>/AGENTS.md` |
 
-On Windows, Devin uses `%APPDATA%/devin/` when `XDG_CONFIG_HOME` is not set.
+Each CLI still loads only the file it looks for, and no single global path is read by every tool. That is why thin adapters remain:
 
-## Install in a project
+| Tool | User scope | Project scope |
+|---|---|---|
+| `generic` | Shared payload and entry point only | `<project>/AGENTS.md` |
+| Codex | Router in `$CODEX_HOME/AGENTS.md` (default `~/.codex/AGENTS.md`) | `<project>/AGENTS.md` |
+| Claude Code | `~/.claude/CLAUDE.md` imports the entry point (`@~/.ai-quality-knowledge/AGENTS.md`, written as an absolute path) | `<project>/CLAUDE.md` holds only `@AGENTS.md` |
+| Devin CLI | Router in `$XDG_CONFIG_HOME/devin/AGENTS.md` (default `~/.config/devin/AGENTS.md`; `%APPDATA%/devin/` on Windows) | `<project>/AGENTS.md` |
+| pi | Router in `$PI_CODING_AGENT_DIR/AGENTS.md` (default `~/.pi/agent/AGENTS.md`) | `<project>/AGENTS.md` |
+| Any other agent | `--target FILE` embeds the router, pointing at the shared payload | `--target FILE`, with absolute module paths |
 
-Preview project-local changes:
+## Install
 
-```bash
-python3 scripts/apply_knowledge.py \
-  --tool all \
-  --scope project \
-  --project /path/to/project \
-  --dry-run
-```
-
-Apply them:
+Always preview first with `--dry-run`, then apply without it:
 
 ```bash
-python3 scripts/apply_knowledge.py \
-  --tool all \
-  --scope project \
-  --project /path/to/project
+# Every known CLI, user scope
+python3 scripts/apply_knowledge.py --tool all --scope user --dry-run
+
+# Only the tool-neutral core
+python3 scripts/apply_knowledge.py --tool generic --scope user
+
+# A project, for any agent that reads AGENTS.md (Claude gets an import shim)
+python3 scripts/apply_knowledge.py --tool all --scope project --project /path/to/project
+
+# An agent without a built-in adapter
+python3 scripts/apply_knowledge.py --target /path/to/agent/RULES.md
 ```
 
-Project destinations:
-
-- Codex, Devin, and pi share `<project>/AGENTS.md`.
-- Claude uses `<project>/CLAUDE.md`.
-- All four share `<project>/.ai-quality-knowledge/` for copied neutral modules.
-
-Using one shared payload avoids conflicting or duplicated knowledge while each CLI receives its native bootstrap file.
+`--tool` accepts `all`, `generic`, `codex`, `claude`, `devin`, or `pi`. `--target` may be repeated and combined with `--tool`; when only `--target` is given, no CLI adapter is installed.
 
 Prefer the narrowest installation scope that meets the need. If the same pack is installed at both user and project scope, a CLI that loads both rule files may inject the router twice and pay duplicate always-on context. Pi concatenates its global context file with context files found from the project directory through its ancestors, so this duplication applies directly to pi. Use project scope when repository-local pinning or sharing is required; otherwise use user scope alone.
 
@@ -126,6 +105,8 @@ Check user-global adapters:
 ```bash
 python3 scripts/check_knowledge.py --tool all --scope user
 ```
+
+Pass the same `--tool` and `--target` values used to apply.
 
 Check a project installation:
 
@@ -161,7 +142,8 @@ Apply and check project scope separately when project-local adapters are used.
 - Modules dropped from this repository are removed from an installation only when they are unmodified since the last apply; locally edited files are kept.
 - Writes are atomic.
 - SHA-256 manifests detect source or installed-content drift.
-- Codex, Devin, and pi project installs are deduplicated automatically.
+- Installs that share an instruction file or payload are deduplicated automatically.
+- Per-tool user payloads from earlier versions (for example `~/.codex/ai-quality-knowledge/`) are migrated when that tool is reapplied: unmodified files are removed, and a directory with edited or unknown files is left in place.
 - `--dry-run` performs no writes.
 - A non-empty payload directory without a migration manifest is rejected.
 - `--force` adopts such a directory but does not delete its unknown files.

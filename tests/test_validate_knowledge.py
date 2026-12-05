@@ -199,6 +199,23 @@ class KnowledgeContractTests(unittest.TestCase):
         self.assertIn("**Not proven**", proof)
         self.assertIn("does not replace", self.section(delivery, "## Also report"))
 
+    def test_pull_request_report_has_ordered_sections_and_reuses_delivery_proof(self):
+        github = self.read("knowledge/github.md")
+        report = self.section(github, "## Pull request report")
+        headings = (
+            "## Problem",
+            "## Solution",
+            "## Production Impact",
+            "## Proof of Delivery",
+            "## Not Verified / Risks",
+        )
+
+        positions = [report.index(f"    {heading}") for heading in headings]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("proof table from `delivery.md`", report)
+        self.assertIn("repository's own template takes precedence", report)
+        self.assertIn("`github.md`", self.section(self.read("knowledge/delivery.md"), "## Proof"))
+
     def test_continuity_preserves_session_semantics_and_process_state(self):
         continuity = self.read("knowledge/continuity.md")
         boundaries = self.section(continuity, "## Session boundaries")

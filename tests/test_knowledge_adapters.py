@@ -62,7 +62,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
             **options,
         )
 
-    def check(self, tools=("codex",), scope="user"):
+    def check(self, tools=("codex",), scope="user", **options):
         return check_knowledge(
             self.source,
             tools,
@@ -70,7 +70,12 @@ class KnowledgeAdapterTests(unittest.TestCase):
             home=self.home,
             project=self.project,
             environment={},
+            **options,
         )
+
+    @property
+    def shared(self):
+        return self.home / ".ai-quality-knowledge"
 
     def test_user_targets_use_native_instruction_files(self):
         targets = resolve_targets(
@@ -89,10 +94,8 @@ class KnowledgeAdapterTests(unittest.TestCase):
             self.home / ".config/devin/AGENTS.md",
         )
         self.assertEqual(by_tool["pi"].instruction_file, self.home / ".pi/agent/AGENTS.md")
-        self.assertEqual(
-            by_tool["pi"].payload_directory,
-            self.home / ".pi/agent/ai-quality-knowledge",
-        )
+        for target in targets:
+            self.assertEqual(target.payload_directory, self.shared)
 
     def test_user_targets_honor_codex_xdg_and_pi_homes(self):
         environment = {
@@ -148,8 +151,9 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.assertEqual(len(targets), 2)
         shared = next(target for target in targets if target.instruction_file.name == "AGENTS.md")
         claude = next(target for target in targets if target.instruction_file.name == "CLAUDE.md")
-        self.assertEqual(shared.tools, ("codex", "devin", "pi"))
+        self.assertEqual(shared.tools, ("generic", "codex", "devin", "pi"))
         self.assertEqual(claude.tools, ("claude",))
+        self.assertEqual(claude.import_reference, "AGENTS.md")
         self.assertEqual(shared.payload_directory, self.project / ".ai-quality-knowledge")
         self.assertEqual(claude.payload_directory, shared.payload_directory)
 
@@ -238,9 +242,9 @@ class KnowledgeAdapterTests(unittest.TestCase):
     def test_apply_installs_and_manifests_continuity_module(self):
         self.apply()
 
-        installed = self.home / ".codex/ai-quality-knowledge/knowledge/continuity.md"
+        installed = self.shared / "knowledge/continuity.md"
         manifest = json.loads(
-            (self.home / ".codex/ai-quality-knowledge/manifest.json").read_text(
+            (self.shared / "manifest.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -258,7 +262,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
             (self.source / "AGENTS.md").read_text(encoding="utf-8") + "- `knowledge/retired.md`\n",
         )
         self.apply()
-        installed = self.home / ".codex/ai-quality-knowledge/knowledge/retired.md"
+        installed = self.shared / "knowledge/retired.md"
         self.assertTrue(installed.is_file())
         (self.source / "knowledge/retired.md").unlink()
         self.write(
@@ -281,7 +285,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
             (self.source / "AGENTS.md").read_text(encoding="utf-8") + "- `knowledge/retired.md`\n",
         )
         self.apply()
-        installed = self.home / ".codex/ai-quality-knowledge/knowledge/retired.md"
+        installed = self.shared / "knowledge/retired.md"
         self.write(installed, "# Locally edited\n")
         (self.source / "knowledge/retired.md").unlink()
         self.write(
@@ -302,7 +306,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
             (self.source / "AGENTS.md").read_text(encoding="utf-8") + "- `knowledge/retired.md`\n",
         )
         self.apply()
-        installed = self.home / ".codex/ai-quality-knowledge/knowledge/retired.md"
+        installed = self.shared / "knowledge/retired.md"
         (self.source / "knowledge/retired.md").unlink()
         self.write(
             self.source / "AGENTS.md",
@@ -320,7 +324,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.apply()
         outside = self.home / "outside.md"
         self.write(outside, "# Outside\n")
-        manifest_path = self.home / ".codex/ai-quality-knowledge/manifest.json"
+        manifest_path = self.shared / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["files"]["knowledge/../../../outside.md"] = (
             __import__("hashlib").sha256(b"# Outside\n").hexdigest()
@@ -364,7 +368,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
 
         self.assertTrue(changes)
         self.assertFalse((self.home / ".codex/AGENTS.md").exists())
-        self.assertFalse((self.home / ".codex/ai-quality-knowledge").exists())
+        self.assertFalse(self.shared.exists())
 
     def test_apply_updates_managed_content_without_changing_user_content(self):
         instruction_file = self.home / ".codex/AGENTS.md"
@@ -379,7 +383,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
 
         self.assertIn("# User content", instruction_file.read_text(encoding="utf-8"))
         self.assertEqual(
-            (self.home / ".codex/ai-quality-knowledge/knowledge/intake.md").read_text(
+            (self.shared / "knowledge/intake.md").read_text(
                 encoding="utf-8"
             ),
             "# Context\n\nUpdated guidance.\n",
@@ -389,7 +393,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
     def test_check_detects_payload_drift(self):
         self.apply()
         self.write(
-            self.home / ".codex/ai-quality-knowledge/knowledge/intake.md",
+            self.shared / "knowledge/intake.md",
             "# Drifted\n",
         )
 
@@ -411,7 +415,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
         )
 
     def test_check_detects_manifest_drift(self):
-        manifest_file = self.home / ".codex/ai-quality-knowledge/manifest.json"
+        manifest_file = self.shared / "manifest.json"
         self.apply()
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
         manifest["schema_version"] = 999
@@ -420,7 +424,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.assertTrue(any("manifest drift" in error.lower() for error in self.check()))
 
     def test_check_detects_invalid_manifest(self):
-        manifest_file = self.home / ".codex/ai-quality-knowledge/manifest.json"
+        manifest_file = self.shared / "manifest.json"
         self.apply()
         manifest_file.write_text("{invalid", encoding="utf-8")
 
@@ -442,14 +446,14 @@ class KnowledgeAdapterTests(unittest.TestCase):
             self.apply()
 
     def test_unmanaged_payload_requires_force(self):
-        self.write(self.home / ".codex/ai-quality-knowledge/unknown.txt", "user data\n")
+        self.write(self.shared / "unknown.txt", "user data\n")
 
         with self.assertRaises(MigrationError):
             self.apply()
 
         self.apply(force=True)
         self.assertEqual(
-            (self.home / ".codex/ai-quality-knowledge/unknown.txt").read_text(
+            (self.shared / "unknown.txt").read_text(
                 encoding="utf-8"
             ),
             "user data\n",
@@ -465,6 +469,180 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.assertTrue((self.home / ".config/devin/AGENTS.md").is_file())
         self.assertTrue((self.home / ".pi/agent/AGENTS.md").is_file())
 
+    def managed_block(self, path):
+        content = path.read_text(encoding="utf-8")
+        return content[content.index(BEGIN_MARKER) : content.index(END_MARKER) + len(END_MARKER)]
+
+    def test_user_install_shares_one_payload_with_generic_entry_point(self):
+        self.apply(tools=TOOLS)
+
+        entry_point = (self.shared / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn(f"{self.shared.as_posix()}/knowledge/intake.md", entry_point)
+        self.assertNotIn(BEGIN_MARKER, entry_point)
+        for instruction_file in (
+            self.home / ".codex/AGENTS.md",
+            self.home / ".config/devin/AGENTS.md",
+            self.home / ".pi/agent/AGENTS.md",
+        ):
+            self.assertIn(
+                f"{self.shared.as_posix()}/knowledge/intake.md",
+                instruction_file.read_text(encoding="utf-8"),
+            )
+            self.assertFalse((instruction_file.parent / "ai-quality-knowledge").exists())
+        self.assertEqual(
+            self.managed_block(self.home / ".claude/CLAUDE.md"),
+            f"{BEGIN_MARKER}\n@{self.shared.as_posix()}/AGENTS.md\n{END_MARKER}",
+        )
+        self.assertEqual(self.check(tools=TOOLS), [])
+
+    def test_shared_payload_honors_environment_override(self):
+        targets = resolve_targets(
+            ("codex",),
+            "user",
+            home=self.home,
+            project=self.project,
+            environment={"AI_QUALITY_KNOWLEDGE_HOME": str(self.root / "pack")},
+        )
+
+        self.assertEqual(targets[0].payload_directory, self.root / "pack")
+
+    def test_project_claude_receives_import_shim_and_shared_router(self):
+        self.apply(tools=("claude",), scope="project")
+
+        self.assertEqual(
+            self.managed_block(self.project / "CLAUDE.md"),
+            f"{BEGIN_MARKER}\n@AGENTS.md\n{END_MARKER}",
+        )
+        self.assertIn(
+            ".ai-quality-knowledge/knowledge/intake.md",
+            (self.project / "AGENTS.md").read_text(encoding="utf-8"),
+        )
+        self.assertFalse((self.project / ".ai-quality-knowledge/AGENTS.md").exists())
+        self.assertEqual(self.check(tools=("claude",), scope="project"), [])
+
+    def test_check_detects_import_shim_drift(self):
+        self.apply(tools=("claude",), scope="project")
+        shim = self.project / "CLAUDE.md"
+        shim.write_text(
+            shim.read_text(encoding="utf-8").replace("@AGENTS.md", "@OTHER.md"),
+            encoding="utf-8",
+        )
+
+        errors = self.check(tools=("claude",), scope="project")
+
+        self.assertTrue(any("managed router drift" in error.lower() for error in errors))
+
+    def test_generic_user_install_writes_only_shared_payload(self):
+        self.apply(tools=("generic",))
+
+        self.assertTrue((self.shared / "AGENTS.md").is_file())
+        self.assertTrue((self.shared / "knowledge/intake.md").is_file())
+        self.assertFalse((self.home / ".codex").exists())
+        self.assertFalse((self.home / ".claude").exists())
+        self.assertEqual(self.check(tools=("generic",)), [])
+
+    def test_target_installs_router_into_any_instruction_file(self):
+        target = self.root / "other-tool/RULES.md"
+        self.write(target, "# Other tool rules\n")
+
+        self.apply(tools=(), targets=(target,))
+
+        content = target.read_text(encoding="utf-8")
+        self.assertIn("# Other tool rules", content)
+        self.assertIn(f"{self.shared.as_posix()}/knowledge/intake.md", content)
+        self.assertEqual(self.check(tools=(), targets=(target,)), [])
+
+    def test_project_target_uses_absolute_module_paths(self):
+        target = self.root / "other-tool/RULES.md"
+
+        self.apply(tools=(), scope="project", targets=(target,))
+
+        payload = (self.project / ".ai-quality-knowledge").as_posix()
+        self.assertIn(f"{payload}/knowledge/intake.md", target.read_text(encoding="utf-8"))
+
+    def test_apply_requires_a_tool_or_target(self):
+        with self.assertRaisesRegex(MigrationError, "tool or target"):
+            self.apply(tools=())
+
+    def write_legacy_payload(self, config_directory, edited=False):
+        legacy = config_directory / "ai-quality-knowledge"
+        files = {}
+        for module in ("intake.md", "retired.md"):
+            content = f"# {module}\n"
+            self.write(legacy / "knowledge" / module, content)
+            files[f"knowledge/{module}"] = __import__("hashlib").sha256(
+                content.encode("utf-8")
+            ).hexdigest()
+        if edited:
+            self.write(legacy / "knowledge/retired.md", "# Locally edited\n")
+        self.write(
+            legacy / "manifest.json",
+            json.dumps({"schema_version": 1, "router_sha256": "old", "files": files}),
+        )
+        return legacy
+
+    def test_apply_migrates_unmodified_legacy_per_tool_payload(self):
+        legacy = self.write_legacy_payload(self.home / ".codex")
+
+        changes = self.apply()
+
+        self.assertFalse(legacy.exists())
+        self.assertIn(
+            ("remove", legacy / "knowledge/intake.md"),
+            [(change.action, change.path) for change in changes],
+        )
+        self.assertEqual(self.check(), [])
+
+    def test_apply_keeps_edited_legacy_files(self):
+        legacy = self.write_legacy_payload(self.home / ".codex", edited=True)
+
+        self.apply()
+
+        self.assertFalse((legacy / "knowledge/intake.md").exists())
+        self.assertEqual(
+            (legacy / "knowledge/retired.md").read_text(encoding="utf-8"),
+            "# Locally edited\n",
+        )
+        self.assertTrue((legacy / "manifest.json").is_file())
+
+    def test_dry_run_does_not_migrate_legacy_payload(self):
+        legacy = self.write_legacy_payload(self.home / ".codex")
+
+        self.apply(dry_run=True)
+
+        self.assertTrue((legacy / "knowledge/intake.md").is_file())
+
+    def test_apply_cli_supports_generic_tool_and_targets(self):
+        repository = Path(__file__).resolve().parents[1]
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in {"CODEX_HOME", "XDG_CONFIG_HOME", "APPDATA", "PI_CODING_AGENT_DIR", "AI_QUALITY_KNOWLEDGE_HOME"}
+        }
+        target = self.root / "any/RULES.md"
+        arguments = [
+            "--tool", "generic",
+            "--target", str(target),
+            "--source", str(self.source),
+            "--home", str(self.home),
+        ]
+
+        results = [
+            subprocess.run(
+                [sys.executable, str(repository / f"scripts/{script}"), *arguments],
+                capture_output=True,
+                text=True,
+                env=environment,
+                check=False,
+            )
+            for script in ("apply_knowledge.py", "check_knowledge.py")
+        ]
+
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.shared / "AGENTS.md").is_file())
+        self.assertIn(BEGIN_MARKER, target.read_text(encoding="utf-8"))
+
     def test_apply_and_check_clis_work_with_isolated_home(self):
         repository = Path(__file__).resolve().parents[1]
         environment = os.environ.copy()
@@ -473,6 +651,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
             "XDG_CONFIG_HOME",
             "APPDATA",
             "PI_CODING_AGENT_DIR",
+            "AI_QUALITY_KNOWLEDGE_HOME",
         ):
             environment.pop(variable, None)
         common_arguments = [

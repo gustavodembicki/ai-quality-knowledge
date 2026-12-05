@@ -212,6 +212,35 @@ def plan_write(path, content, changes, dry_run):
         atomic_write(path, content)
 
 
+def previous_managed_files(manifest_path):
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    return files if isinstance(files, dict) else {}
+
+
+def plan_stale_removals(target, modules, previous_files, changes, dry_run):
+    knowledge_directory = (target.payload_directory / "knowledge").resolve()
+    for manifest_key, recorded_hash in sorted(previous_files.items()):
+        if not isinstance(manifest_key, str) or not manifest_key.startswith("knowledge/"):
+            continue
+        relative_path = manifest_key.removeprefix("knowledge/")
+        if relative_path in modules or not ROUTE_PATTERN.fullmatch(manifest_key):
+            continue
+        installed_path = target.payload_directory / manifest_key
+        if not installed_path.resolve().is_relative_to(knowledge_directory):
+            continue
+        if not installed_path.is_file():
+            continue
+        if sha256(installed_path.read_text(encoding="utf-8")) != recorded_hash:
+            continue
+        changes.append(Change("remove", installed_path))
+        if not dry_run:
+            installed_path.unlink()
+
+
 def apply_target(target, router, modules, *, dry_run, force):
     changes = []
     instruction_content = current_text(target.instruction_file) or ""
@@ -239,7 +268,9 @@ def apply_target(target, router, modules, *, dry_run, force):
                 backup_path.parent.mkdir(parents=True, exist_ok=True)
                 backup_path.write_text(instruction_content, encoding="utf-8")
 
+    previous_files = previous_managed_files(manifest_path) if manifest_path.is_file() else {}
     plan_write(target.instruction_file, merged_content, changes, dry_run)
+    plan_stale_removals(target, modules, previous_files, changes, dry_run)
     for relative_path, content in modules.items():
         plan_write(
             target.payload_directory / "knowledge" / relative_path,

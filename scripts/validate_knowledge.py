@@ -6,12 +6,10 @@ from pathlib import Path
 
 
 REQUIRED_MODULES = (
-    "context.md",
+    "intake.md",
+    "loop.md",
+    "delivery.md",
     "continuity.md",
-    "output.md",
-    "coding.md",
-    "testing.md",
-    "reviewing.md",
     "github.md",
     "grill-me.md",
 )

@@ -1,0 +1,36 @@
+# Delivery
+
+## Goal
+
+Hand back a result the human can accept on evidence rather than on trust.
+
+## Status
+
+Start with exactly one:
+
+- **Done** — every acceptance criterion is proven.
+- **Not complete** — the cycle limit was reached or some criterion is unproven.
+- **Returned** — work stopped for a contract decision only the human can make.
+
+## Proof
+
+Map every acceptance criterion to its evidence:
+
+| # | Criterion | Proof | Evidence | Result |
+|---|---|---|---|---|
+
+Evidence is executed in this session: the command and the relevant observed output, the test name and its result, a screenshot, or a before/after comparison. Include the failing-then-passing state for behavior changes and the regression checks that ran.
+
+- A description of what should happen is not evidence. If a proof could not be executed, mark it **Not proven** and say why.
+- Report failures, flaky results, and pre-existing failures plainly.
+- If the contract was derived rather than approved, say so.
+
+## Also report
+
+- **Changes:** a concise summary of what changed and where.
+- **Not verified:** anything outside the proofs and the residual risk.
+- **Cycles used:** n of 3, and unresolved MEDIUM or LOW findings.
+- **High-risk tier:** the diff or its location plus the specific risks to review. Functional proof does not replace that human review.
+- **Side effects performed:** commits, pushes, pull requests, or none.
+
+Keep it compact: the proof table is mandatory, extra prose is not.

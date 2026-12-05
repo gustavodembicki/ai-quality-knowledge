@@ -25,4 +25,4 @@ Conclude with a compact decision record:
 - Acceptance and regression evidence.
 - Remaining unknowns and explicit follow-ups.
 
-Do not implement unless the user separately requests implementation.
+The record seeds the intake contract in `intake.md`. Do not implement unless the user separately requests implementation.

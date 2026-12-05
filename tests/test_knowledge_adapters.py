@@ -643,6 +643,114 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.assertTrue((self.shared / "AGENTS.md").is_file())
         self.assertIn(BEGIN_MARKER, target.read_text(encoding="utf-8"))
 
+    def write_source_skill(self, name="demo", config='{"limit": 1}\n'):
+        skill = self.source / "skills" / name
+        self.write(skill / "SKILL.md", f"---\nname: {name}\ndescription: Demo.\n---\n\n# Demo\n")
+        self.write(skill / "config.json", config)
+        self.write(skill / "scripts/run.py", "print('run')\n")
+        return skill
+
+    def test_user_install_places_skills_in_shared_and_claude_directories(self):
+        self.write_source_skill()
+
+        self.apply(tools=TOOLS)
+
+        for root in (self.home / ".agents/skills", self.home / ".claude/skills"):
+            self.assertTrue((root / "demo/SKILL.md").is_file())
+            self.assertTrue((root / "demo/scripts/run.py").is_file())
+            self.assertTrue((root / "demo/config.json").is_file())
+        self.assertEqual(self.check(tools=TOOLS), [])
+
+    def test_project_install_adds_claude_skills_only_when_selected(self):
+        self.write_source_skill()
+
+        self.apply(tools=("codex",), scope="project")
+
+        self.assertTrue((self.project / ".agents/skills/demo/SKILL.md").is_file())
+        self.assertFalse((self.project / ".claude").exists())
+        self.apply(tools=("claude",), scope="project")
+        self.assertTrue((self.project / ".claude/skills/demo/SKILL.md").is_file())
+
+    def test_reapply_keeps_user_edited_skill_config(self):
+        self.write_source_skill()
+        self.apply()
+        config = self.home / ".agents/skills/demo/config.json"
+        config.write_text('{"limit": 99}\n', encoding="utf-8")
+        self.write_source_skill(config='{"limit": 2}\n')
+
+        changes = self.apply()
+
+        self.assertEqual(config.read_text(encoding="utf-8"), '{"limit": 99}\n')
+        self.assertIn(("keep", config), [(change.action, change.path) for change in changes])
+        self.assertEqual(self.check(), [])
+
+    def test_reapply_updates_unedited_skill_config(self):
+        self.write_source_skill()
+        self.apply()
+        self.write_source_skill(config='{"limit": 2}\n')
+
+        self.apply()
+        self.write_source_skill(config='{"limit": 3}\n')
+        self.apply()
+
+        self.assertEqual(
+            (self.home / ".agents/skills/demo/config.json").read_text(encoding="utf-8"),
+            '{"limit": 3}\n',
+        )
+
+    def test_check_detects_skill_drift(self):
+        self.write_source_skill()
+        self.apply()
+        self.write(self.home / ".agents/skills/demo/scripts/run.py", "print('changed')\n")
+
+        self.assertTrue(any("skill drift" in error.lower() for error in self.check()))
+
+    def test_dropped_skill_is_removed_when_unmodified(self):
+        skill = self.write_source_skill()
+        self.apply()
+        for path in sorted(skill.rglob("*"), reverse=True):
+            path.unlink() if path.is_file() else path.rmdir()
+        skill.rmdir()
+
+        self.apply()
+
+        self.assertFalse((self.home / ".agents/skills/demo").exists())
+        self.assertEqual(self.check(), [])
+
+    def test_unmanaged_skill_directory_requires_force(self):
+        self.write_source_skill()
+        self.write(self.home / ".agents/skills/demo/notes.md", "user notes\n")
+
+        with self.assertRaisesRegex(MigrationError, "skill"):
+            self.apply()
+
+        self.apply(force=True)
+        self.assertEqual(
+            (self.home / ".agents/skills/demo/notes.md").read_text(encoding="utf-8"),
+            "user notes\n",
+        )
+        self.assertTrue((self.home / ".agents/skills/demo/SKILL.md").is_file())
+
+    def test_other_users_skills_are_untouched(self):
+        self.write_source_skill()
+        self.write(self.home / ".agents/skills/mine/SKILL.md", "---\nname: mine\n---\n")
+
+        self.apply()
+
+        self.assertTrue((self.home / ".agents/skills/mine/SKILL.md").is_file())
+        self.assertEqual(self.check(), [])
+
+    def test_dry_run_writes_no_skills(self):
+        self.write_source_skill()
+
+        changes = self.apply(dry_run=True)
+
+        self.assertIn(
+            ("create", self.home / ".agents/skills/demo/SKILL.md"),
+            [(change.action, change.path) for change in changes],
+        )
+        self.assertFalse((self.home / ".agents").exists())
+
     def test_apply_and_check_clis_work_with_isolated_home(self):
         repository = Path(__file__).resolve().parents[1]
         environment = os.environ.copy()

@@ -109,6 +109,80 @@ class KnowledgeValidationTests(unittest.TestCase):
 
         self.assertTrue(any("exclusive agent skill" in error.lower() for error in self.errors()))
 
+    def write_skill(self, name="demo", description="Demo skill. Use when testing.", config=None, schema=None):
+        self.write(
+            f"skills/{name}/SKILL.md",
+            f"---\nname: {name}\ndescription: {description}\n---\n\n# Demo\n",
+        )
+        if config is not None:
+            self.write(f"skills/{name}/config.json", config)
+        if schema is not None:
+            self.write(f"skills/{name}/config.schema.json", schema)
+
+    def test_valid_skill_passes(self):
+        self.write_skill(
+            config='{"limit": 5, "mode": "a"}',
+            schema=(
+                '{"type": "object", "required": ["limit", "mode"], "additionalProperties": false,'
+                ' "properties": {"limit": {"type": "integer", "minimum": 1},'
+                ' "mode": {"type": "string", "enum": ["a", "b"]}}}'
+            ),
+        )
+
+        self.assertEqual(self.errors(), [])
+
+    def test_skill_name_must_match_directory(self):
+        self.write("skills/demo/SKILL.md", "---\nname: other\ndescription: Demo.\n---\n")
+
+        self.assertTrue(any("name" in error.lower() for error in self.errors()))
+
+    def test_skill_name_must_be_lowercase_hyphenated(self):
+        self.write_skill(name="Bad_Name")
+
+        self.assertTrue(any("skill name" in error.lower() for error in self.errors()))
+
+    def test_skill_requires_frontmatter_and_bounded_description(self):
+        self.write("skills/plain/SKILL.md", "# No frontmatter\n")
+        self.write_skill(name="long", description="x" * 1025)
+
+        errors = self.errors()
+
+        self.assertTrue(any("frontmatter" in error.lower() for error in errors))
+        self.assertTrue(any("description" in error.lower() for error in errors))
+
+    def test_skill_directory_requires_skill_file(self):
+        self.write("skills/empty/notes.md", "# Notes\n")
+
+        self.assertTrue(any("missing skill.md" in error.lower() for error in self.errors()))
+
+    def test_skill_config_must_match_schema(self):
+        self.write_skill(
+            config='{"limit": 0, "mode": "c", "extra": true}',
+            schema=(
+                '{"type": "object", "required": ["limit", "mode"], "additionalProperties": false,'
+                ' "properties": {"limit": {"type": "integer", "minimum": 1},'
+                ' "mode": {"type": "string", "enum": ["a", "b"]}}}'
+            ),
+        )
+
+        errors = " ".join(self.errors())
+
+        self.assertIn("limit", errors)
+        self.assertIn("mode", errors)
+        self.assertIn("extra", errors)
+
+    def test_skill_config_must_be_valid_json(self):
+        self.write_skill(config="{invalid")
+
+        self.assertTrue(any("invalid json" in error.lower() for error in self.errors()))
+
+    def test_skill_files_are_scanned_for_credentials(self):
+        likely_credential = "api_key = 'abcdefghijklmnopqrstuvwxyz123456'"
+        self.write_skill()
+        self.write("skills/demo/scripts/run.py", f"{likely_credential}\n")
+
+        self.assertTrue(any("credential" in error.lower() for error in self.errors()))
+
     def test_invalid_tool_versions_format_fails(self):
         self.write(".tool-versions", "python 3.14\n")
 
@@ -214,6 +288,7 @@ class KnowledgeContractTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIn("proof table from `delivery.md`", report)
         self.assertIn("repository's own template takes precedence", report)
+        self.assertIn("projected monthly cost", report)
         self.assertIn("`github.md`", self.section(self.read("knowledge/delivery.md"), "## Proof"))
 
     def test_continuity_preserves_session_semantics_and_process_state(self):

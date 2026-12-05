@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pricing_model",
+    "price_per_tib_usd",
+    "prices_as_of",
+    "prices_verified",
+    "price_source",
+    "max_price_age_days",
+    "max_bytes_per_query",
+    "full_scan_warning_ratio",
+    "job_labels",
+    "relationships_reference"
+  ],
+  "properties": {
+    "pricing_model": {"type": "string", "enum": ["on_demand", "capacity"]},
+    "price_per_tib_usd": {"type": "number", "minimum": 0},
+    "prices_as_of": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "prices_verified": {"type": "boolean"},
+    "price_source": {"type": "string"},
+    "max_price_age_days": {"type": "integer", "minimum": 1},
+    "max_bytes_per_query": {"type": "integer", "minimum": 10485760},
+    "full_scan_warning_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+    "job_labels": {"type": "object", "additionalProperties": {"type": "string"}},
+    "relationships_reference": {"type": ["string", "null"]}
+  }
+}

@@ -12,6 +12,7 @@ Exit codes: 0 success, 2 usage or config error, 3 over the byte threshold,
 import argparse
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -145,12 +146,53 @@ def mutating_statements(sql):
     return found
 
 
+def bq_command(binary, environment=None):
+    """Return the argument prefix that runs bq without a command interpreter in between.
+
+    On Windows the Cloud SDK's bq is bin\\bq.cmd. Running a batch file goes through cmd.exe,
+    which reinterprets characters such as <, >, &, |, ^, % and " inside SQL arguments, so
+    run the SDK's own Python entry point (bin\\bootstrapping\\bq.py) directly instead, the
+    way bq.cmd itself does. Any other batch file is refused rather than run through cmd.exe.
+    """
+    path = Path(binary)
+    if path.suffix.lower() not in (".cmd", ".bat"):
+        return [str(path)], {}
+    entry_point = path.parent / "bootstrapping" / "bq.py"
+    if not entry_point.is_file():
+        raise GuardError(
+            f"bq resolves to the batch file {path}, and cmd.exe would alter SQL arguments; "
+            f"expected the Cloud SDK entry point {entry_point}",
+            EXIT_BQ,
+        )
+    environment = os.environ if environment is None else environment
+    python = environment.get("CLOUDSDK_BQ_PYTHON") or environment.get("CLOUDSDK_PYTHON")
+    if python:
+        resolved = shutil.which(python)
+        if resolved is None:
+            raise GuardError(f"Python interpreter {python} for bq not found", EXIT_BQ)
+        python = resolved
+    else:
+        bundled = path.parent.parent / "platform" / "bundledpython" / "python.exe"
+        python = str(bundled) if bundled.is_file() else sys.executable
+    python_arguments = environment.get("CLOUDSDK_PYTHON_ARGS", "").split()
+    if environment.get("CLOUDSDK_PYTHON_SITEPACKAGES"):
+        python_arguments = [argument for argument in python_arguments if argument != "-S"]
+    elif "-S" not in python_arguments:
+        python_arguments.append("-S")
+    encoding = environment.get("CLOUDSDK_ENCODING") or environment.get("PYTHONIOENCODING") or "UTF-8"
+    child_environment = {"CLOUDSDK_ENCODING": encoding, "PYTHONIOENCODING": encoding}
+    return [python, *python_arguments, str(entry_point)], child_environment
+
+
 class BigQuery:
     def __init__(self, project=None, location=None):
         binary = shutil.which("bq")
         if binary is None:
             raise GuardError("bq CLI not found on PATH", EXIT_BQ)
-        self.binary = binary
+        self.command, extra_environment = bq_command(binary)
+        self.environment = {**os.environ, **extra_environment} if extra_environment else None
+        encoding = extra_environment.get("PYTHONIOENCODING")
+        self.encoding = encoding.split(":")[0] or "utf-8" if encoding else None
         self.global_flags = ["--format=json"]
         if project:
             self.global_flags.append(f"--project_id={project}")
@@ -159,9 +201,12 @@ class BigQuery:
 
     def run(self, *arguments, capture=True):
         return subprocess.run(
-            [self.binary, *self.global_flags, *arguments],
+            [*self.command, *self.global_flags, *arguments],
             capture_output=capture,
             text=True,
+            encoding=self.encoding,
+            errors="replace" if self.encoding else None,
+            env=self.environment,
             check=False,
         )
 

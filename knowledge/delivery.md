@@ -24,7 +24,7 @@ Evidence is executed in this session: the command and the relevant observed outp
 - A description of what should happen is not evidence. If a proof could not be executed, mark it **Not proven** and say why.
 - Report failures, flaky results, and pre-existing failures plainly.
 - If the contract was derived rather than approved, say so.
-- When delivering through a pull request, use the report in `github.md`; its Proof of Delivery section is this table.
+- When delivering through a pull request, use the report in `github.md`; its collapsed Proof of delivery block is this table.
 
 ## Also report
 

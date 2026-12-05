@@ -23,19 +23,46 @@
 
 Use this structure for every pull request description. When the repository's own template takes precedence, place the same content under its headings rather than dropping any of it.
 
-    ## Problem
-    What is wrong or missing, who is affected, and why it matters. Link the issue or contract intent.
+The reviewer must grasp the change, its impact, and its proof status without expanding anything. Everything else goes inside `<details>` blocks, opened only on demand.
 
-    ## Solution
-    What changed and why this approach, including alternatives rejected when material.
+    ## Summary
+    One to three lines: what was wrong or missing and what changed. Link the issue or contract intent.
 
-    ## Production Impact
-    Behavior, compatibility, data, performance, and security effects; rollout, rollback, and migration steps. Include the projected monthly cost and its assumptions when the change adds recurring cloud usage. Write "None" with the reason when there is no impact.
+    ## Impact
+    One line per material effect on behavior, compatibility, data, performance, or security; or "None" with the reason. Include the projected monthly cost when the change adds recurring cloud usage.
+    **Not verified / risks:** what was not proven, residual risks, and for high-risk changes where in the diff to look; or "None".
+    **CI:** passing, failing, pending, or skipped.
 
-    ## Proof of Delivery
-    The proof table from `delivery.md`: each acceptance criterion with its executed evidence and result, plus regression checks and CI status.
+    ## Architecture
+    ### Before
+    ```mermaid
+    flowchart LR
+      ...
+    ```
+    ### After
+    ```mermaid
+    flowchart LR
+      ...
+    ```
 
-    ## Not Verified / Risks
-    What was not proven and why, residual risks, and for high-risk changes the parts of the diff that need human review.
+    <details><summary>Proof of delivery</summary>
 
-Keep each section short. Never claim a result in the report that did not happen.
+    The proof table from `delivery.md`: each acceptance criterion with its executed evidence and result, plus regression checks.
+
+    </details>
+
+    <details><summary>Rationale and alternatives</summary>
+
+    Why this approach, and alternatives rejected when material.
+
+    </details>
+
+    <details><summary>Rollout, rollback, and cost assumptions</summary>
+
+    Rollout, rollback, and migration steps, and the assumptions behind any projected cost. Omit when there is nothing to say.
+
+    </details>
+
+- Never put risks, unverified items, failures, or CI status inside `<details>`; concision must not hide them.
+- Include the Architecture section only when components, flows, boundaries, or data ownership change. Draw the same scope before and after so the two diagrams compare directly, and keep them small. Omit the section otherwise; never add a diagram for its own sake.
+- Keep the visible part short; move detail into `<details>` rather than deleting it. Never claim a result in the report that did not happen.

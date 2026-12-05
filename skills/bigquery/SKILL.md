@@ -37,7 +37,7 @@ The estimate is an upper bound: it does not reflect clustering pruning, the mont
 
 ## Cost projection for a feature
 
-For a query that a feature will run repeatedly, add `--estimate-only --monthly-runs N` and put the resulting monthly cost and its assumptions in the contract and in the pull request's Production Impact section.
+For a query that a feature will run repeatedly, add `--estimate-only --monthly-runs N` and put the resulting monthly cost and its assumptions in the contract and in the pull request's Impact section.
 
 ## Proof for delivery
 

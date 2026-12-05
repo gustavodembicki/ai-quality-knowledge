@@ -36,7 +36,7 @@ python3 scripts/gcs_estimate.py monthly --storage-class STANDARD --stored-gib 50
   --egress-gib-month 20 --egress-type inter_region --soft-delete-gib 25
 ```
 
-State every assumption (volume, growth, access pattern, egress, soft-delete retention) next to the result in the contract and in the pull request's Production Impact section. The projection is a planning figure, not a guarantee.
+State every assumption (volume, growth, access pattern, egress, soft-delete retention) next to the result in the contract and in the pull request's Impact section. The projection is a planning figure, not a guarantee.
 
 ## Limits of the estimate
 

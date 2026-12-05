@@ -18,7 +18,7 @@ from scripts.release import build_release
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ENTRIES = ("AGENTS.md", "README.md", "install.py", "docs", "knowledge", "scripts", "skills")
+SOURCE_ENTRIES = ("AGENTS.md", "LICENSE", "README.md", "install.py", "docs", "knowledge", "scripts", "skills")
 TOOL_VARIABLES = ("CODEX_HOME", "PI_CODING_AGENT_DIR", "XDG_CONFIG_HOME", "APPDATA", "AI_QUALITY_KNOWLEDGE_HOME")
 NO_PROXY = {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
 _module_counter = 0

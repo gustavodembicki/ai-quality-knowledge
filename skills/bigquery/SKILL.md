@@ -47,4 +47,6 @@ Include the `bq_guard report:` line and any warnings in the proof table: estimat
 
 `config.json` (validated by `config.schema.json`) holds `pricing_model` (`on_demand` or `capacity`), `price_per_tib_usd`, `prices_as_of`, `prices_verified`, `price_source`, `max_price_age_days`, `max_bytes_per_query`, `full_scan_warning_ratio`, `job_labels` (applied to every job for cost attribution), and `relationships_reference`. Check it with `python3 scripts/bq_guard.py --check-config`. Credentials come from the environment's `gcloud` or `bq` authentication; never put secrets in the config.
 
+The shipped prices are reference values marked `"prices_verified": false`. The guard warns until you replace them with your region's prices and set `prices_verified` to `true`, and warns again once `prices_as_of` is older than `max_price_age_days`.
+
 The guard complements, and does not replace, server-side controls: custom query quotas per user and project, billing budgets and alerts, and IAM.

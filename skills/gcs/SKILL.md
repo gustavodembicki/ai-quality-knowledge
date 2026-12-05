@@ -48,4 +48,6 @@ Include the estimator output (`--json` when attaching to a report) and the comma
 
 ## Configuration
 
-`config.json` (validated by `config.schema.json`) holds `currency`, `prices_as_of`, `prices_verified`, `price_source`, `max_price_age_days`, `listing_page_size`, `warn_operation_cost_usd`, per-class prices in `storage_classes`, and `egress_per_gib` by destination. Rates are per GiB-month, per 1,000 operations, and per GiB. Replace the reference values with your region's prices and set `prices_verified` to `true`. Credentials come from the environment's `gcloud` authentication; never put secrets in the config.
+`config.json` (validated by `config.schema.json`) holds `currency`, `prices_as_of`, `prices_verified`, `price_source`, `max_price_age_days`, `listing_page_size`, `warn_operation_cost_usd`, per-class prices in `storage_classes`, and `egress_per_gib` by destination. Rates are per GiB-month, per 1,000 operations, and per GiB. The shipped prices are reference values marked `"prices_verified": false`; replace them with your region's prices and set `prices_verified` to `true`. The estimator warns until you do, and warns again once `prices_as_of` is older than `max_price_age_days`. Credentials come from the environment's `gcloud` authentication; never put secrets in the config.
+
+The estimator is only one layer: keep server-side quotas, budgets, alerts, and IAM in place.

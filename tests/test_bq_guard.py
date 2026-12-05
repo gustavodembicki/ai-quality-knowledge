@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import stat
@@ -36,20 +37,42 @@ else:
     sys.exit(spec.get("query_exit", 0))
 """
 
+# Mirrors the Google Cloud SDK's bin\bq.cmd, which forwards its arguments with %* to
+# bin\bootstrapping\bq.py under CLOUDSDK_PYTHON.
+FAKE_BQ_CMD = """@echo off\r
+"%CLOUDSDK_PYTHON%" "%~dp0\\bootstrapping\\bq.py" %*\r
+"""
 
-@unittest.skipIf(
-    os.name == "nt",
-    "The bigquery skill is not supported on Windows yet; see the TODO in skills/bigquery/SKILL.md.",
+# SQL that cmd.exe would reinterpret: redirection, pipes, command separators, escapes,
+# variable expansion, and embedded double quotes.
+SHELL_SENSITIVE_SQL = (
+    "SELECT 1 FROM ds.t WHERE d < '2020-01-01' AND e > 2",
+    "SELECT 'a&b' AS x, 'c|d' AS y, 'e^f' AS z, '%PATH%' AS p, '!PATH!' AS q",
+    'SELECT "x" & whoami & "y" AS w, "<a|b>" AS v',
+    "SELECT'^&|<>'",
 )
+
+
+def install_fake_bq(bin_directory):
+    """Install a fake bq that the current platform runs the way it runs the real one."""
+    if os.name == "nt":
+        (bin_directory / "bq.cmd").write_text(FAKE_BQ_CMD, encoding="utf-8")
+        bootstrapping = bin_directory / "bootstrapping"
+        bootstrapping.mkdir()
+        (bootstrapping / "bq.py").write_text(FAKE_BQ.format(python=sys.executable), encoding="utf-8")
+    else:
+        fake = bin_directory / "bq"
+        fake.write_text(FAKE_BQ.format(python=sys.executable), encoding="utf-8")
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+
+
 class BigQueryGuardTests(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary_directory.name)
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        fake = self.bin / "bq"
-        fake.write_text(FAKE_BQ.format(python=sys.executable), encoding="utf-8")
-        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+        install_fake_bq(self.bin)
         self.log = self.root / "calls.jsonl"
         self.config_path = self.root / "config.json"
         self.config = {
@@ -78,6 +101,7 @@ class BigQueryGuardTests(unittest.TestCase):
         environment["PATH"] = f"{self.bin}{os.pathsep}{environment['PATH']}"
         environment["FAKE_BQ_LOG"] = str(self.log)
         environment["FAKE_BQ_SPEC"] = json.dumps(spec or {})
+        environment["CLOUDSDK_PYTHON"] = sys.executable
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--config", str(self.config_path), *arguments],
             capture_output=True,
@@ -199,6 +223,18 @@ class BigQueryGuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.query_calls()), 2)
 
+    def test_sql_reaches_bq_unchanged_with_shell_metacharacters(self):
+        for sql in SHELL_SENSITIVE_SQL:
+            with self.subTest(sql=sql):
+                self.log.unlink(missing_ok=True)
+
+                result = self.run_guard("--sql", sql, spec={"bytes": GIB})
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                dry_run, execution = self.query_calls()
+                self.assertEqual(dry_run[-1], sql)
+                self.assertEqual(execution[-1], sql)
+
     def test_full_scan_of_partitioned_table_warns_with_partition_and_cluster_fields(self):
         spec = {
             "bytes": 95 * GIB // 10,
@@ -274,6 +310,81 @@ class BigQueryGuardTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+def load_guard_module():
+    specification = importlib.util.spec_from_file_location("bq_guard", SCRIPT)
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
+
+class BigQueryCommandTests(unittest.TestCase):
+    """How the guard invokes bq; pure path logic, so it runs on every platform."""
+
+    def setUp(self):
+        self.guard = load_guard_module()
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.sdk = Path(self.temporary_directory.name) / "google-cloud-sdk"
+        self.bin = self.sdk / "bin"
+        self.bin.mkdir(parents=True)
+        self.batch = self.bin / "bq.cmd"
+        self.batch.write_text(FAKE_BQ_CMD, encoding="utf-8")
+        self.entry_point = self.bin / "bootstrapping" / "bq.py"
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def add_entry_point(self):
+        self.entry_point.parent.mkdir()
+        self.entry_point.write_text("", encoding="utf-8")
+
+    def test_executable_is_run_directly(self):
+        command, environment = self.guard.bq_command("/usr/bin/bq", {})
+
+        self.assertEqual(command, [str(Path("/usr/bin/bq"))])
+        self.assertEqual(environment, {})
+
+    def test_sdk_batch_file_is_bypassed_for_its_python_entry_point(self):
+        self.add_entry_point()
+
+        command, environment = self.guard.bq_command(
+            str(self.bin / "bq.CMD"), {"CLOUDSDK_PYTHON": sys.executable}
+        )
+
+        self.assertEqual(Path(command[0]).resolve(), Path(sys.executable).resolve())
+        self.assertEqual(command[1:], ["-S", str(self.entry_point)])
+        self.assertEqual(environment["PYTHONIOENCODING"], "UTF-8")
+
+    def test_bq_python_and_python_arguments_are_honored(self):
+        self.add_entry_point()
+
+        command, _ = self.guard.bq_command(str(self.batch), {
+            "CLOUDSDK_PYTHON": "missing-python",
+            "CLOUDSDK_BQ_PYTHON": sys.executable,
+            "CLOUDSDK_PYTHON_ARGS": "-S -X utf8",
+            "CLOUDSDK_PYTHON_SITEPACKAGES": "1",
+        })
+
+        self.assertEqual(Path(command[0]).resolve(), Path(sys.executable).resolve())
+        self.assertEqual(command[1:], ["-X", "utf8", str(self.entry_point)])
+
+    def test_bundled_python_is_preferred_without_an_override(self):
+        self.add_entry_point()
+        bundled = self.sdk / "platform" / "bundledpython" / "python.exe"
+        bundled.parent.mkdir(parents=True)
+        bundled.write_text("", encoding="utf-8")
+
+        command, _ = self.guard.bq_command(str(self.batch), {})
+
+        self.assertEqual(command, [str(bundled), "-S", str(self.entry_point)])
+
+    def test_batch_file_without_sdk_entry_point_is_refused(self):
+        with self.assertRaises(self.guard.GuardError) as raised:
+            self.guard.bq_command(str(self.batch), {"CLOUDSDK_PYTHON": sys.executable})
+
+        self.assertEqual(raised.exception.exit_code, 5)
+        self.assertIn("cmd.exe", str(raised.exception))
 
 
 if __name__ == "__main__":

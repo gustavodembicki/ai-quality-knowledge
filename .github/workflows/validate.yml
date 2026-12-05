@@ -14,8 +14,21 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    name: validate (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: pinned
+          - os: ubuntu-latest
+            python: "3.10"
+          - os: macos-latest
+            python: pinned
+          - os: windows-latest
+            python: pinned
 
     steps:
       - name: Check out repository
@@ -25,7 +38,11 @@ jobs:
         id: python-version
         shell: bash
         run: |
-          version="$(awk '$1 == "python" { print $2; exit }' .tool-versions)"
+          if [ "${{ matrix.python }}" = "pinned" ]; then
+            version="$(awk '$1 == "python" { print $2; exit }' .tool-versions)"
+          else
+            version="${{ matrix.python }}"
+          fi
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -34,7 +51,7 @@ jobs:
         with:
           python-version: ${{ steps.python-version.outputs.version }}
 
-      - name: Run validator tests
+      - name: Run tests
         run: python -m unittest discover -s tests -v
 
       - name: Validate repository

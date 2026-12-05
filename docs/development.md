@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Python `3.14.6`, pinned in [`.tool-versions`](../.tool-versions), and no third-party packages. With asdf installed, run `asdf install`.
+Python 3.10 or newer at runtime; development is pinned to `3.14.6` in [`.tool-versions`](../.tool-versions). No third-party packages. With asdf installed, run `asdf install`.
 
 ## Validate the repository
 
@@ -42,8 +42,22 @@ Skills here direct the agent to use an application through a specific procedure,
 
 ## CI
 
-GitHub Actions runs on pushes, pull requests, and manual dispatch through [`.github/workflows/validate.yml`](../.github/workflows/validate.yml). The job:
+GitHub Actions runs [`.github/workflows/validate.yml`](../.github/workflows/validate.yml) on pushes, pull requests, and manual dispatch, on Ubuntu with the pinned Python and with Python 3.10, and on macOS and Windows with the pinned Python. Each job runs all unit and integration tests and validates the real knowledge repository.
 
-1. Reads the exact Python version from `.tool-versions`.
-2. Runs all unit and integration tests.
-3. Validates the real knowledge repository.
+## Releases
+
+Every merge to `main` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it reruns the tests and the validator, computes the next version, builds the assets with [`scripts/release.py`](../scripts/release.py), and publishes a GitHub release with notes generated from the merged pull requests.
+
+The version follows `MAJOR.MINOR.PATCH`. The first release is `1.0.0`. Label the pull request to choose the bump; without a label it is a patch:
+
+| Label | Use for | Example |
+|---|---|---|
+| `release:major` | Breaking changes | `1.4.2` → `2.0.0` |
+| `release:minor` | Features and quality improvements | `1.4.2` → `1.5.0` |
+| `release:patch` | Fixes | `1.4.2` → `1.4.3` |
+
+The release holds `ai-quality-knowledge-<version>.zip` (built deterministically: the same source gives the same bytes), `install.py` stamped with that version and the zip's SHA-256, and `SHA256SUMS`. The `install.py` at the repository root is the unstamped template and refuses to run. To build locally:
+
+```bash
+python3 scripts/release.py build --version 1.0.0 --output dist
+```

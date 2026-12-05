@@ -16,6 +16,9 @@ MANIFEST_VERSION = 1
 ENTRY_POINT_NAME = "AGENTS.md"
 PAYLOAD_NAME = "ai-quality-knowledge"
 SHARED_HOME_VARIABLE = "AI_QUALITY_KNOWLEDGE_HOME"
+SKILLS_MANIFEST_NAME = ".ai-quality-knowledge.json"
+USER_OWNED_SKILL_FILES = frozenset({"config.json"})
+IGNORED_SKILL_SUFFIXES = frozenset({".pyc", ".pyo"})
 ROUTE_PATTERN = re.compile(r"knowledge/([a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*\.md)")
 
 
@@ -185,6 +188,132 @@ def read_source(source_root):
     if broken_routes:
         raise MigrationError(f"Source router has broken routes: {', '.join(broken_routes)}")
     return router, modules
+
+
+def read_skills(source_root):
+    """Return {skill name: {relative path: text}} for skills/<name>/ directories with SKILL.md."""
+    skills_directory = Path(source_root).expanduser().absolute() / "skills"
+    if not skills_directory.is_dir():
+        return {}
+    skills = {}
+    for skill in sorted(path for path in skills_directory.iterdir() if path.is_dir()):
+        if not (skill / "SKILL.md").is_file():
+            raise MigrationError(f"Source skill lacks SKILL.md: {skill}")
+        files = {}
+        for path in sorted(skill.rglob("*")):
+            if (
+                not path.is_file()
+                or "__pycache__" in path.parts
+                or path.suffix in IGNORED_SKILL_SUFFIXES
+            ):
+                continue
+            try:
+                files[path.relative_to(skill).as_posix()] = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError as error:
+                raise MigrationError(f"Source skill file is not UTF-8 text: {path}") from error
+        skills[skill.name] = files
+    return skills
+
+
+def resolve_skill_roots(tools, scope, *, home, project, targets=()):
+    """Skills go to the shared .agents/skills convention, plus .claude/skills for Claude Code."""
+    base = Path(home if scope == "user" else project).expanduser().absolute()
+    roots = []
+    if tools or targets:
+        roots.append(base / ".agents/skills")
+    if "claude" in tools:
+        roots.append(base / ".claude/skills")
+    return roots
+
+
+def skill_manifest(root):
+    manifest_path = root / SKILLS_MANIFEST_NAME
+    return previous_managed_files(manifest_path) if manifest_path.is_file() else {}
+
+
+def skill_root_preflight_errors(root, skills):
+    managed = {key.split("/", 1)[0] for key in skill_manifest(root)}
+    return [
+        f"Unmanaged skill directory requires --force: {root / name}"
+        for name in skills
+        if (root / name).exists() and name not in managed
+    ]
+
+
+def file_hash(path):
+    try:
+        return sha256(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError:
+        return None
+
+
+def apply_skill_root(root, skills, *, dry_run):
+    changes = []
+    manifest_path = root / SKILLS_MANIFEST_NAME
+    previous = skill_manifest(root)
+    if not skills and not previous:
+        return changes
+
+    recorded = {}
+    for name, files in skills.items():
+        for relative_path, content in files.items():
+            key = f"{name}/{relative_path}"
+            path = root / name / relative_path
+            if relative_path in USER_OWNED_SKILL_FILES and path.is_file():
+                current = file_hash(path)
+                if current not in {sha256(content), previous.get(key)}:
+                    changes.append(Change("keep", path))
+                    recorded[key] = previous.get(key) or sha256(content)
+                    continue
+            plan_write(path, content, changes, dry_run)
+            recorded[key] = sha256(content)
+
+    resolved_root = root.resolve()
+    for key, recorded_hash in sorted(previous.items()):
+        if key in recorded or not isinstance(key, str):
+            continue
+        path = root / key
+        if not path.resolve().is_relative_to(resolved_root) or not path.is_file():
+            continue
+        if file_hash(path) == recorded_hash:
+            remove_file(path, changes, dry_run)
+    if not dry_run:
+        for name in {key.split("/", 1)[0] for key in previous} - set(skills):
+            skill_directory = root / name
+            if not skill_directory.is_dir():
+                continue
+            for directory in sorted(
+                (path for path in skill_directory.rglob("*") if path.is_dir()),
+                key=lambda path: len(path.parts),
+                reverse=True,
+            ):
+                if not any(directory.iterdir()):
+                    directory.rmdir()
+            if not any(skill_directory.iterdir()):
+                skill_directory.rmdir()
+
+    if recorded:
+        manifest = {"schema_version": MANIFEST_VERSION, "files": recorded}
+        plan_write(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n", changes, dry_run)
+    elif manifest_path.is_file():
+        remove_file(manifest_path, changes, dry_run)
+    return changes
+
+
+def check_skill_root(root, skills):
+    if not skills:
+        return []
+    errors = []
+    if not (root / SKILLS_MANIFEST_NAME).is_file():
+        errors.append(f"Missing skills manifest: {root / SKILLS_MANIFEST_NAME}")
+    for name, files in skills.items():
+        for relative_path, content in files.items():
+            path = root / name / relative_path
+            if not path.is_file():
+                errors.append(f"Missing skill file: {path}")
+            elif relative_path not in USER_OWNED_SKILL_FILES and file_hash(path) != sha256(content):
+                errors.append(f"Skill drift: {path}")
+    return errors
 
 
 def render_router(router, modules, module_reference_root):
@@ -415,6 +544,7 @@ def apply_knowledge(
     targets=(),
 ):
     router, modules = read_source(source_root)
+    skills = read_skills(source_root)
     resolved_targets = resolve_targets(
         tools,
         scope,
@@ -423,19 +553,28 @@ def apply_knowledge(
         environment=environment,
         targets=targets,
     )
-    loadability_errors = [
+    skill_roots = resolve_skill_roots(
+        normalize_tools(tools, allow_empty=True), scope, home=home, project=project, targets=targets
+    )
+    preflight_errors = [
         error
         for target in resolved_targets
         for error in target_loadability_errors(target)
     ]
-    if loadability_errors:
-        raise MigrationError("; ".join(loadability_errors))
+    if not force:
+        preflight_errors.extend(
+            error for root in skill_roots for error in skill_root_preflight_errors(root, skills)
+        )
+    if preflight_errors:
+        raise MigrationError("; ".join(preflight_errors))
 
     changes = []
     for target in resolved_targets:
         for change in apply_target(target, router, modules, dry_run=dry_run, force=force):
             if change not in changes:
                 changes.append(change)
+    for root in skill_roots:
+        changes.extend(apply_skill_root(root, skills, dry_run=dry_run))
     return changes
 
 
@@ -498,7 +637,12 @@ def check_knowledge(
     targets=(),
 ):
     router, modules = read_source(source_root)
+    skills = read_skills(source_root)
     errors = []
+    for root in resolve_skill_roots(
+        normalize_tools(tools, allow_empty=True), scope, home=home, project=project, targets=targets
+    ):
+        errors.extend(check_skill_root(root, skills))
     for target in resolve_targets(
         tools,
         scope,

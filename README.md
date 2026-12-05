@@ -31,6 +31,19 @@ The agent loads only the relevant files from [`knowledge/`](knowledge/):
 
 A natively resumed session may restore its conversation history. A fresh session cannot recover a previous internal state: it rebuilds context from persistent rules, current project evidence, and any explicit handoff. The contract, cycle count, and proof results are the process state to carry across boundaries; the cycle count does not reset with a new session.
 
+## Skills
+
+[`skills/`](skills/) holds skills in the open [Agent Skills](https://agentskills.io/specification) format: one directory per skill with a `SKILL.md` (YAML frontmatter with `name` and `description`, then instructions), optional `scripts/`, and an optional `config.json` validated by `config.schema.json`. Agents load only a skill's name and description until a task needs it.
+
+Skills here direct the agent to use an application through a specific procedure, and they never hold credentials.
+
+| Skill | Purpose |
+|---|---|
+| [`bigquery`](skills/bigquery/SKILL.md) | Every query goes through `scripts/bq_guard.py`. It dry-runs the query, blocks it above `max_bytes_per_query`, always executes with `--maximum_bytes_billed`, warns about full scans of partitioned or clustered tables, refuses DML, DDL, or scripting without `--allow-mutation`, and labels jobs. It projects monthly cost with `--monthly-runs`. |
+| [`gcs`](skills/gcs/SKILL.md) | Cloud Storage has no dry run, so `scripts/gcs_estimate.py` computes the cost of an operation, a listing, or a 12-month feature projection from the configured price table (storage class, Class A/B operations, retrieval, early deletion, egress, soft delete). |
+
+The shipped prices are reference values marked `"prices_verified": false`. Both scripts warn until you replace them with your region's prices and set `prices_verified` to `true`, and they warn again once `prices_as_of` is older than `max_price_age_days`. The guard is only one layer: keep server-side quotas, budgets, alerts, and IAM in place.
+
 ## Requirements
 
 - Python `3.14.6`, pinned in [`.tool-versions`](.tool-versions).
@@ -52,7 +65,7 @@ python3 -m unittest discover -s tests -v
 python3 scripts/validate_knowledge.py .
 ```
 
-The tests also assert the process contract itself (phases, tiers, cycle limit, mandatory return, proof table). The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials.
+The tests also assert the process contract itself (phases, tiers, cycle limit, mandatory return, proof table). The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials. For skills, it checks `SKILL.md` frontmatter (name matching the directory, lowercase and hyphens, description of at most 1024 characters), validates each `config.json` against its `config.schema.json`, and scans skill files for credentials. `SKILL.md` is allowed only in `skills/<name>/`.
 
 ## Installation model
 
@@ -91,6 +104,8 @@ python3 scripts/apply_knowledge.py --tool all --scope project --project /path/to
 # An agent without a built-in adapter
 python3 scripts/apply_knowledge.py --target /path/to/agent/RULES.md
 ```
+
+Skills are installed in the shared `.agents/skills/` directory (under the home directory for user scope, under the project for project scope). Claude Code also gets `.claude/skills/`. Each skills directory tracks the skills it manages in `.ai-quality-knowledge.json` and leaves other skills alone. A skill's `config.json` belongs to the user: reapply updates it only while it still matches the last installed default, otherwise keeps it and reports `keep`, and check ignores it.
 
 `--tool` accepts `all`, `generic`, `codex`, `claude`, `devin`, or `pi`. `--target` may be repeated and combined with `--tool`; when only `--target` is given, no CLI adapter is installed.
 
@@ -145,7 +160,7 @@ Apply and check project scope separately when project-local adapters are used.
 - Installs that share an instruction file or payload are deduplicated automatically.
 - Per-tool user payloads from earlier versions (for example `~/.codex/ai-quality-knowledge/`) are migrated when that tool is reapplied: unmodified files are removed, and a directory with edited or unknown files is left in place.
 - `--dry-run` performs no writes.
-- A non-empty payload directory without a migration manifest is rejected.
+- A non-empty payload directory without a migration manifest is rejected, and so is an existing skill directory of the same name that this pack does not manage.
 - `--force` adopts such a directory but does not delete its unknown files.
 - Malformed or duplicate managed markers stop migration instead of guessing.
 
@@ -170,7 +185,7 @@ The CI job:
 This repository does not:
 
 - Replace repository-local architecture, style, security, or contribution rules.
-- Install MCP servers, credentials, hooks, plugins, or permissions.
+- Install MCP servers, credentials, hooks, plugins, or permissions. Skills are installed as plain files and never carry credentials.
 - Automatically modify real user configuration merely by being cloned.
 - Persist or ingest session transcripts, private briefs, or handoffs automatically.
 - Preload every knowledge module into every session.

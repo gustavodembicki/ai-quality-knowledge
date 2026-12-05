@@ -30,7 +30,7 @@ Use this structure for every pull request description. When the repository's own
     What changed and why this approach, including alternatives rejected when material.
 
     ## Production Impact
-    Behavior, compatibility, data, performance, and security effects; rollout, rollback, and migration steps. Write "None" with the reason when there is no impact.
+    Behavior, compatibility, data, performance, and security effects; rollout, rollback, and migration steps. Include the projected monthly cost and its assumptions when the change adds recurring cloud usage. Write "None" with the reason when there is no impact.
 
     ## Proof of Delivery
     The proof table from `delivery.md`: each acceptance criterion with its executed evidence and result, plus regression checks and CI status.

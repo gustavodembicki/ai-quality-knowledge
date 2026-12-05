@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,6 +23,19 @@ EXCLUSIVE_AGENT_ENTRIES = (
     "CLAUDE.md",
 )
 MAX_ROUTER_LINES = 100
+SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+MAX_SKILL_NAME_LENGTH = 64
+MAX_SKILL_DESCRIPTION_LENGTH = 1024
+SKILL_TEXT_SUFFIXES = {".md", ".json", ".py", ".sh", ".txt", ".yaml", ".yml"}
+JSON_TYPES = {
+    "object": lambda value: isinstance(value, dict),
+    "array": lambda value: isinstance(value, list),
+    "string": lambda value: isinstance(value, str),
+    "boolean": lambda value: isinstance(value, bool),
+    "null": lambda value: value is None,
+    "integer": lambda value: isinstance(value, int) and not isinstance(value, bool),
+    "number": lambda value: isinstance(value, (int, float)) and not isinstance(value, bool),
+}
 ROUTE_PATTERN = re.compile(r"knowledge/[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*\.md")
 PLACEHOLDER_USER_NAMES = r"(?:example|user|username|yourname)"
 ABSOLUTE_USER_PATH_PATTERN = re.compile(
@@ -62,6 +76,107 @@ def validate_heading(path, text, errors, root):
         errors.append(f"Markdown file lacks a top-level heading: {path.relative_to(root)}")
 
 
+def parse_frontmatter(text):
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    fields = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return fields
+        if not line or line[0].isspace() or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        fields[key.strip()] = value.strip().strip("\"'")
+    return None
+
+
+def schema_errors(value, schema, location):
+    """Validate the JSON Schema subset used by skill configs."""
+    errors = []
+    expected = schema.get("type")
+    if expected is not None:
+        types = expected if isinstance(expected, list) else [expected]
+        if not any(JSON_TYPES[name](value) for name in types):
+            return [f"{location} must be of type {' or '.join(types)}"]
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append(f"{location} must be one of {schema['enum']}")
+    if JSON_TYPES["number"](value):
+        if "minimum" in schema and value < schema["minimum"]:
+            errors.append(f"{location} must be >= {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errors.append(f"{location} must be <= {schema['maximum']}")
+    if isinstance(value, str) and "pattern" in schema and not re.search(schema["pattern"], value):
+        errors.append(f"{location} must match {schema['pattern']}")
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        for key in schema.get("required", []):
+            if key not in value:
+                errors.append(f"{location}.{key} is required")
+        additional = schema.get("additionalProperties", True)
+        for key, item in value.items():
+            if key in properties:
+                errors.extend(schema_errors(item, properties[key], f"{location}.{key}"))
+            elif additional is False:
+                errors.append(f"{location}.{key} is not allowed")
+            elif isinstance(additional, dict):
+                errors.extend(schema_errors(item, additional, f"{location}.{key}"))
+    if isinstance(value, list) and isinstance(schema.get("items"), dict):
+        for index, item in enumerate(value):
+            errors.extend(schema_errors(item, schema["items"], f"{location}[{index}]"))
+    return errors
+
+
+def load_json(path, errors, root):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        errors.append(f"Invalid JSON in {path.relative_to(root)}: {error}")
+        return None
+
+
+def validate_skills(root, errors):
+    """Validate skills/<name>/ against the Agent Skills format and return their text files."""
+    skills_directory = root / "skills"
+    documents = []
+    if not skills_directory.is_dir():
+        return documents
+    for skill in sorted(path for path in skills_directory.iterdir() if path.is_dir()):
+        relative = skill.relative_to(root).as_posix()
+        skill_file = skill / "SKILL.md"
+        if not skill_file.is_file():
+            errors.append(f"Missing SKILL.md in skill directory: {relative}")
+        else:
+            text = read_text(skill_file, errors)
+            fields = parse_frontmatter(text) if text is not None else None
+            if text is not None and fields is None:
+                errors.append(f"Skill lacks YAML frontmatter: {relative}/SKILL.md")
+            elif fields is not None:
+                name = fields.get("name", "")
+                if name != skill.name:
+                    errors.append(f"Skill name must match its directory: {relative} has name '{name}'")
+                if not SKILL_NAME_PATTERN.fullmatch(skill.name) or len(skill.name) > MAX_SKILL_NAME_LENGTH:
+                    errors.append(f"Invalid skill name (lowercase letters, digits, hyphens): {relative}")
+                description = fields.get("description", "")
+                if not description or len(description) > MAX_SKILL_DESCRIPTION_LENGTH:
+                    errors.append(
+                        f"Skill description must be 1-{MAX_SKILL_DESCRIPTION_LENGTH} characters: {relative}"
+                    )
+        config_path = skill / "config.json"
+        schema_path = skill / "config.schema.json"
+        config = load_json(config_path, errors, root) if config_path.is_file() else None
+        schema = load_json(schema_path, errors, root) if schema_path.is_file() else None
+        if config is not None and schema is not None:
+            for error in schema_errors(config, schema, "config"):
+                errors.append(f"{relative}/config.json: {error}")
+        for path in sorted(skill.rglob("*")):
+            if path.is_file() and path.suffix in SKILL_TEXT_SUFFIXES and "__pycache__" not in path.parts:
+                text = read_text(path, errors)
+                if text is not None:
+                    documents.append((path, text))
+    return documents
+
+
 def validate_repository(root):
     root = Path(root).resolve()
     errors = []
@@ -70,8 +185,12 @@ def validate_repository(root):
         if (root / entry).exists():
             errors.append(f"Exclusive agent configuration is not allowed: {entry}")
     for skill_file in root.rglob("SKILL.md"):
-        if ".git" not in skill_file.parts:
-            errors.append(f"Exclusive agent skill is not allowed: {skill_file.relative_to(root)}")
+        relative_parts = skill_file.relative_to(root).parts
+        if ".git" in relative_parts or (len(relative_parts) == 3 and relative_parts[0] == "skills"):
+            continue
+        errors.append(
+            f"Exclusive agent skill is not allowed outside skills/<name>/: {skill_file.relative_to(root)}"
+        )
 
     tool_versions = read_text(root / ".tool-versions", errors)
     if tool_versions is not None and not re.search(
@@ -122,6 +241,8 @@ def validate_repository(root):
         if text is not None:
             documents.append((path, text))
             validate_heading(path, text, errors, root)
+
+    documents.extend(validate_skills(root, errors))
 
     for path, text in documents:
         relative_path = path.relative_to(root)

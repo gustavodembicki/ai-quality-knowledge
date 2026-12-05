@@ -1,0 +1,14 @@
+{
+  "pricing_model": "on_demand",
+  "price_per_tib_usd": 6.25,
+  "prices_as_of": "2026-12-05",
+  "prices_verified": false,
+  "price_source": "https://cloud.google.com/bigquery/pricing",
+  "max_price_age_days": 180,
+  "max_bytes_per_query": 10737418240,
+  "full_scan_warning_ratio": 0.9,
+  "job_labels": {
+    "managed-by": "ai-quality-knowledge"
+  },
+  "relationships_reference": null
+}

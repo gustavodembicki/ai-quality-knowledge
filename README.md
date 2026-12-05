@@ -49,7 +49,15 @@ Windows (PowerShell):
 irm https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py -OutFile install.py; py install.py
 ```
 
-The installer detects your agent CLIs, shows a preview, asks before writing, and checks the result. To update, run the same command again: it reuses your previous choices. Flags, project scope, and installing from a clone: [docs/installation.md](docs/installation.md).
+The installer detects your agent CLIs, shows a preview, asks before writing, and checks the result:
+
+![First install: detected CLIs, preview, confirmation, and a passing check](docs/images/wizard-install.png)
+
+To update, run the same command again: it reuses your previous choices.
+
+![Running it again: previous choices reused, already current](docs/images/wizard-update.png)
+
+Flags, project scope, and installing from a clone: [docs/installation.md](docs/installation.md).
 
 ## Check
 

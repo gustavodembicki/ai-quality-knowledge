@@ -21,6 +21,7 @@ Map every acceptance criterion to its evidence:
 
 Evidence is executed in this session: the command and the relevant observed output, the test name and its result, a screenshot, or a before/after comparison. Include the failing-then-passing state for behavior changes and the regression checks that ran.
 
+- **Visual proof.** When the change has a user-visible surface (a screen, a wizard or CLI interaction, script output, a report), capture it executed in this session (screenshot or terminal capture) and attach it to the delivery. Passing tests do not replace it. If the feature is documented for users, the documentation shows the capture too. If it cannot be captured, mark it **Not proven** and say why.
 - A description of what should happen is not evidence. If a proof could not be executed, mark it **Not proven** and say why.
 - Report failures, flaky results, and pre-existing failures plainly.
 - If the contract was derived rather than approved, say so.

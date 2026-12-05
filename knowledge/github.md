@@ -33,6 +33,9 @@ The reviewer must grasp the change, its impact, and its proof status without exp
     **Not verified / risks:** what was not proven, residual risks, and for high-risk changes where in the diff to look; or "None".
     **CI:** passing, failing, pending, or skipped.
 
+    ## Captures
+    Screenshots or terminal captures of every user-visible change, executed in this session, with one line each on what it shows. Omit when nothing is user-visible.
+
     ## Architecture
     ### Before
     ```mermaid
@@ -64,5 +67,6 @@ The reviewer must grasp the change, its impact, and its proof status without exp
     </details>
 
 - Never put risks, unverified items, failures, or CI status inside `<details>`; concision must not hide them.
+- Never put captures inside `<details>`: they are the reviewer's first proof that the change works.
 - Include the Architecture section only when components, flows, boundaries, or data ownership change. Draw the same scope before and after so the two diagrams compare directly, and keep them small. Omit the section otherwise; never add a diagram for its own sake.
 - Keep the visible part short; move detail into `<details>` rather than deleting it. Never claim a result in the report that did not happen.

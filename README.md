@@ -28,7 +28,7 @@ Works with Codex, Claude Code, Devin CLI, pi, and any agent that reads an instru
 
 In the open [Agent Skills](https://agentskills.io/specification) format; they never hold credentials.
 
-- [`bigquery`](skills/bigquery/SKILL.md): every query goes through a cost guard with dry run and byte caps.
+- [`bigquery`](skills/bigquery/SKILL.md): every query goes through a cost guard with dry run and byte caps (not supported on Windows yet).
 - [`gcs`](skills/gcs/SKILL.md): Cloud Storage cost estimates for operations, listings, and projections.
 
 ## Requirements

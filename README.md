@@ -28,25 +28,32 @@ Works with Codex, Claude Code, Devin CLI, pi, and any agent that reads an instru
 
 In the open [Agent Skills](https://agentskills.io/specification) format; they never hold credentials.
 
-- [`bigquery`](skills/bigquery/SKILL.md): every query goes through a cost guard with dry run and byte caps.
+- [`bigquery`](skills/bigquery/SKILL.md): every query goes through a cost guard with dry run and byte caps (not supported on Windows yet).
 - [`gcs`](skills/gcs/SKILL.md): Cloud Storage cost estimates for operations, listings, and projections.
 
 ## Requirements
 
-Python `3.14.6` ([`.tool-versions`](.tool-versions)), no third-party packages, no specific CLI.
+Python 3.10 or newer, no third-party packages, no specific CLI. No Python yet? Install it from [python.org](https://www.python.org/downloads/) (Windows and macOS) or your package manager (Linux).
 
 ## Install
 
-Preview, then apply (user scope, every known CLI):
+macOS and Linux:
 
 ```bash
-python3 scripts/apply_knowledge.py --tool all --scope user --dry-run
-python3 scripts/apply_knowledge.py --tool all --scope user
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 -
 ```
 
-To update, run `git pull` and apply again. Project scope, single tools, custom targets, and skills: [docs/installation.md](docs/installation.md).
+Windows (PowerShell):
+
+```powershell
+irm https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py -OutFile install.py; py install.py
+```
+
+The installer detects your agent CLIs, shows a preview, asks before writing, and checks the result. To update, run the same command again: it reuses your previous choices. Flags, project scope, and installing from a clone: [docs/installation.md](docs/installation.md).
 
 ## Check
+
+The installer checks every installation before it finishes. Rerunning it with `--dry-run` previews what would change. From a clone:
 
 ```bash
 python3 scripts/check_knowledge.py --tool all --scope user

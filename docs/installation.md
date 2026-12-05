@@ -20,7 +20,43 @@ Each CLI still loads only the file it looks for, and no single global path is re
 | pi | Router in `$PI_CODING_AGENT_DIR/AGENTS.md` (default `~/.pi/agent/AGENTS.md`) | `<project>/AGENTS.md` |
 | Any other agent | `--target FILE` embeds the router, pointing at the shared payload | `--target FILE`, with absolute module paths |
 
-## Install
+## Installer
+
+Each release publishes `install.py`, the pack as a zip, and `SHA256SUMS`. The installer is stamped with its release version and the zip's SHA-256: it downloads that zip over HTTPS, refuses it if the checksum differs or any entry would land outside its folder, and only then runs the pack's own apply and check code from a temporary directory that it always removes.
+
+```bash
+# Latest release (macOS and Linux)
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 -
+
+# A specific release
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/download/v1.0.0/install.py | python3 -
+
+# Without questions, for scripts and CI
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 - --tool claude --yes
+```
+
+On Windows, download and run it: `irm <url> -OutFile install.py; py install.py` (use `python` if the `py` launcher is not installed). To read before running, download the file, inspect it, and run `python3 install.py`; compare it with the release's `SHA256SUMS` if you like.
+
+| Flag | Effect |
+|---|---|
+| `--tool TOOL` | `all`, `generic`, `codex`, `claude`, `devin`, or `pi`; repeat or comma-separate. Default: the previous choices, otherwise ask. |
+| `--scope user\|project` | User-global (default) or project-local. |
+| `--project DIR` | Project for project scope (default: current directory). |
+| `--yes` | Apply without asking. |
+| `--dry-run` | Show the preview and write nothing. |
+| `--force` | Adopt an existing unmanaged payload or skill directory; never offered by the wizard. |
+
+How it behaves:
+
+- **Wizard.** Lists every supported tool and preselects those detected on the computer: a tool counts as detected when its configuration directory exists or its command is on `PATH`. A tool installed but never run may not be detected; type it in.
+- **Confirmation.** Nothing is written before the preview is shown and confirmed. Without a terminal and without `--yes`, it shows the preview and exits with an error.
+- **Update.** After a successful check it records the version, tools, and scope in `install.json` inside the shared payload. Running it again reuses those choices and updates to the release it belongs to.
+- **Network.** It honors `HTTPS_PROXY`. On macOS with Python from python.org, a certificate error is fixed by running `Install Certificates.command`; behind a corporate proxy, set `SSL_CERT_FILE`. It never disables certificate verification.
+- **Failure.** A checksum, archive, or preflight error writes nothing. An error while applying may leave part of the preview written; fix the cause and rerun, which replaces only managed content.
+
+Uninstall is not provided yet.
+
+## Install from a clone
 
 Always preview first with `--dry-run`, then apply without it:
 
@@ -70,7 +106,7 @@ The check fails when a managed router, manifest, or module is missing, corrupted
 
 ## Update installed knowledge
 
-After updating this repository, preview and reapply:
+With the installer, run the same command again. From a clone, update it, then preview and reapply:
 
 ```bash
 git pull

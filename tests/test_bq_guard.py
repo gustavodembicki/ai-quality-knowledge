@@ -37,6 +37,10 @@ else:
 """
 
 
+@unittest.skipIf(
+    os.name == "nt",
+    "The bigquery skill is not supported on Windows yet; see the TODO in skills/bigquery/SKILL.md.",
+)
 class BigQueryGuardTests(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()

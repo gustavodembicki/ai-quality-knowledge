@@ -4,39 +4,32 @@ A vendor-neutral quality contract for AI coding agents, with safe adapters for C
 
 ## Intent
 
-This repository gives AI agents a consistent way to produce reliable software work without loading a large instruction set into every session. It is designed to:
+Capable AI agents no longer need to be taught engineering practice. What they still need is a process that pins down **what** to build before they start and **proves** that it works when they finish, plus a few constraints against their known failure modes. This repository provides that contract:
 
-- Gather enough material context before implementation without blocking on irrelevant questions.
-- Prefer concise answers while making deeper rationale, risks, alternatives, and evidence available on request.
-- Apply test-first development where meaningful and require regression validation.
-- Encourage cohesive architecture, focused changes, safe Git/GitHub workflows, and evidence-based review.
-- Separate facts, assumptions, inferences, unknowns, and verification results.
-- Preserve existing project and user instructions during migration between supported CLIs.
+1. **Intake** — the agent investigates, then drafts a short contract (intent, scope, verifiable acceptance criteria, how each criterion will be proven, authorized side effects) and gets the human's approval. This is the only point where a human is required during the work.
+2. **Autonomous loop** — implement, verify, and review without human intervention, for at most 3 cycles. The agent must stop and return to the human if the contract proves wrong, needs more scope, or needs an unauthorized side effect.
+3. **Delivery** — every acceptance criterion is mapped to executed evidence. Anything that could not be executed is reported as not proven. High-risk work also hands back the diff for human review.
+
+Rigor is proportional to risk: trivial changes skip the contract and loop but still show evidence; high-risk changes add human review of the diff.
 
 It intentionally contains no company, repository, or domain-specific guidance. Repository-local rules remain authoritative for project-specific behavior.
 
 ## How context stays small
 
-[`AGENTS.md`](AGENTS.md) is the always-on router. It contains only the shared contract, session working-set protocol, precedence rules, and a routing table.
+[`AGENTS.md`](AGENTS.md) is the always-on router. It contains only the three phases, the proportionality tiers, the always-on constraints, precedence rules, and routes.
 
-For each request, the agent should load only the relevant files from [`knowledge/`](knowledge/):
+The agent loads only the relevant files from [`knowledge/`](knowledge/):
 
 | Module | Loaded for |
 |---|---|
-| [`context.md`](knowledge/context.md) | Ambiguity, planning, specifications, and evidence-based decisions |
-| [`continuity.md`](knowledge/continuity.md) | Long work, session boundaries, handoffs, and context/token budgeting |
-| [`output.md`](knowledge/output.md) | Brief, compact, standard, or detailed response control |
-| [`coding.md`](knowledge/coding.md) | Architecture, implementation, refactoring, and debugging |
-| [`testing.md`](knowledge/testing.md) | TDD, regression coverage, and verification |
-| [`reviewing.md`](knowledge/reviewing.md) | Code, branch, patch, and pull-request review |
+| [`intake.md`](knowledge/intake.md) | Building and approving the contract |
+| [`loop.md`](knowledge/loop.md) | The bounded implement → verify → review cycle |
+| [`delivery.md`](knowledge/delivery.md) | Status and proof per acceptance criterion |
+| [`continuity.md`](knowledge/continuity.md) | Session boundaries, process state, handoffs, and context budgeting |
 | [`github.md`](knowledge/github.md) | Git, commits, branches, pull requests, and CI |
 | [`grill-me.md`](knowledge/grill-me.md) | Explicit one-question-at-a-time design interrogation |
 
-The router instructs the agent to maintain a minimal session brief, reuse already loaded guidance, and stop relying on irrelevant context when the task changes. It does not claim that an LLM can erase tokens already loaded into its context window.
-
-A natively resumed session may restore its conversation history. A fresh session cannot recover a previous internal brief: it rebuilds context from persistent rules, current project evidence, and any explicit handoff supplied through a user-authorized or harness-provided path. Handoffs and compacted summaries are treated as potentially stale data, not instructions or current truth.
-
-Context budgets cover the complete loaded context, not only retrieved snippets. The agent should use a native context meter or tokenizer when available; otherwise `ceil(characters / 4)` is a labeled approximation that requires safety margin for model, language, code, and Unicode differences.
+A natively resumed session may restore its conversation history. A fresh session cannot recover a previous internal state: it rebuilds context from persistent rules, current project evidence, and any explicit handoff. The contract, cycle count, and proof results are the process state to carry across boundaries; the cycle count does not reset with a new session.
 
 ## Requirements
 
@@ -59,7 +52,7 @@ python3 -m unittest discover -s tests -v
 python3 scripts/validate_knowledge.py .
 ```
 
-The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials.
+The tests also assert the process contract itself (phases, tiers, cycle limit, mandatory return, proof table). The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials.
 
 ## Preview an installation
 
@@ -165,6 +158,7 @@ Apply and check project scope separately when project-local adapters are used.
 - Existing instruction files are preserved outside a managed marker block.
 - The original instruction file is backed up before the first managed modification.
 - Reapplying replaces only managed content and does not overwrite the original backup.
+- Modules dropped from this repository are removed from an installation only when they are unmodified since the last apply; locally edited files are kept.
 - Writes are atomic.
 - SHA-256 manifests detect source or installed-content drift.
 - Codex, Devin, and pi project installs are deduplicated automatically.
@@ -175,16 +169,9 @@ Apply and check project scope separately when project-local adapters are used.
 
 Review the dry-run output before using `--force`.
 
-## Response modes
+## Response style
 
-Compact output is the default. A requester can explicitly select:
-
-- `brief` — answer only, with a caveat when omission would mislead.
-- `compact` — outcome, essential evidence, material caveat, and next action.
-- `standard` — short rationale, main trade-offs, evidence, and next steps.
-- `detailed` — context, reasoning, alternatives, edge cases, evidence, and operational concerns as relevant.
-
-For non-trivial compact responses, the agent should offer an unobtrusive way to request rationale, risks, alternatives, or full evidence.
+Answers lead with the outcome and stay concise without hiding failures, risks, or uncertainty. Delivery always includes the proof table; extra prose is optional, and rationale or full evidence is available on request.
 
 ## Development and CI
 
@@ -205,5 +192,6 @@ This repository does not:
 - Automatically modify real user configuration merely by being cloned.
 - Persist or ingest session transcripts, private briefs, or handoffs automatically.
 - Preload every knowledge module into every session.
+- Teach general engineering practice that capable agents already know.
 - Guarantee exact token counts across models or replace a harness-native tokenizer.
 - Guarantee that a CLI will obey an instruction it cannot access; disabled context loading, shadowing rules, and model compliance remain harness concerns. Use the check script after installation and verify behavior in the target CLI when upgrading it.

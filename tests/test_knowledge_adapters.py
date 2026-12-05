@@ -18,12 +18,10 @@ from scripts.knowledge_adapters import (
 
 
 MODULES = (
-    "context.md",
+    "intake.md",
+    "loop.md",
+    "delivery.md",
     "continuity.md",
-    "output.md",
-    "coding.md",
-    "testing.md",
-    "reviewing.md",
     "github.md",
     "grill-me.md",
 )
@@ -253,6 +251,86 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.assertIn("knowledge/continuity.md", manifest["files"])
         self.assertEqual(self.check(), [])
 
+    def test_apply_removes_unmodified_module_dropped_from_source(self):
+        self.write(self.source / "knowledge/retired.md", "# Retired\n")
+        self.write(
+            self.source / "AGENTS.md",
+            (self.source / "AGENTS.md").read_text(encoding="utf-8") + "- `knowledge/retired.md`\n",
+        )
+        self.apply()
+        installed = self.home / ".codex/ai-quality-knowledge/knowledge/retired.md"
+        self.assertTrue(installed.is_file())
+        (self.source / "knowledge/retired.md").unlink()
+        self.write(
+            self.source / "AGENTS.md",
+            (self.source / "AGENTS.md").read_text(encoding="utf-8").replace(
+                "- `knowledge/retired.md`\n", ""
+            ),
+        )
+
+        changes = self.apply()
+
+        self.assertFalse(installed.exists())
+        self.assertIn(("remove", installed), [(c.action, c.path) for c in changes])
+        self.assertEqual(self.check(), [])
+
+    def test_apply_keeps_modified_module_dropped_from_source(self):
+        self.write(self.source / "knowledge/retired.md", "# Retired\n")
+        self.write(
+            self.source / "AGENTS.md",
+            (self.source / "AGENTS.md").read_text(encoding="utf-8") + "- `knowledge/retired.md`\n",
+        )
+        self.apply()
+        installed = self.home / ".codex/ai-quality-knowledge/knowledge/retired.md"
+        self.write(installed, "# Locally edited\n")
+        (self.source / "knowledge/retired.md").unlink()
+        self.write(
+            self.source / "AGENTS.md",
+            (self.source / "AGENTS.md").read_text(encoding="utf-8").replace(
+                "- `knowledge/retired.md`\n", ""
+            ),
+        )
+
+        self.apply()
+
+        self.assertEqual(installed.read_text(encoding="utf-8"), "# Locally edited\n")
+
+    def test_dry_run_does_not_remove_dropped_module(self):
+        self.write(self.source / "knowledge/retired.md", "# Retired\n")
+        self.write(
+            self.source / "AGENTS.md",
+            (self.source / "AGENTS.md").read_text(encoding="utf-8") + "- `knowledge/retired.md`\n",
+        )
+        self.apply()
+        installed = self.home / ".codex/ai-quality-knowledge/knowledge/retired.md"
+        (self.source / "knowledge/retired.md").unlink()
+        self.write(
+            self.source / "AGENTS.md",
+            (self.source / "AGENTS.md").read_text(encoding="utf-8").replace(
+                "- `knowledge/retired.md`\n", ""
+            ),
+        )
+
+        changes = self.apply(dry_run=True)
+
+        self.assertTrue(installed.is_file())
+        self.assertIn(("remove", installed), [(c.action, c.path) for c in changes])
+
+    def test_apply_ignores_manifest_entries_outside_payload(self):
+        self.apply()
+        outside = self.home / "outside.md"
+        self.write(outside, "# Outside\n")
+        manifest_path = self.home / ".codex/ai-quality-knowledge/manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["files"]["knowledge/../../../outside.md"] = (
+            __import__("hashlib").sha256(b"# Outside\n").hexdigest()
+        )
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        self.apply()
+
+        self.assertTrue(outside.is_file())
+
     def test_apply_is_idempotent(self):
         self.apply()
         instruction_file = self.home / ".codex/AGENTS.md"
@@ -270,7 +348,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.write(instruction_file, "# Original user instructions\n")
         self.apply()
         self.write(
-            self.source / "knowledge/context.md",
+            self.source / "knowledge/intake.md",
             "# Context\n\nUpdated guidance.\n",
         )
 
@@ -293,7 +371,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.write(instruction_file, "# User content\n")
         self.apply()
         self.write(
-            self.source / "knowledge/context.md",
+            self.source / "knowledge/intake.md",
             "# Context\n\nUpdated guidance.\n",
         )
 
@@ -301,7 +379,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
 
         self.assertIn("# User content", instruction_file.read_text(encoding="utf-8"))
         self.assertEqual(
-            (self.home / ".codex/ai-quality-knowledge/knowledge/context.md").read_text(
+            (self.home / ".codex/ai-quality-knowledge/knowledge/intake.md").read_text(
                 encoding="utf-8"
             ),
             "# Context\n\nUpdated guidance.\n",
@@ -311,7 +389,7 @@ class KnowledgeAdapterTests(unittest.TestCase):
     def test_check_detects_payload_drift(self):
         self.apply()
         self.write(
-            self.home / ".codex/ai-quality-knowledge/knowledge/context.md",
+            self.home / ".codex/ai-quality-knowledge/knowledge/intake.md",
             "# Drifted\n",
         )
 

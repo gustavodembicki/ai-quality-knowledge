@@ -6,12 +6,10 @@ from scripts.validate_knowledge import validate_repository
 
 
 MODULES = (
-    "context.md",
+    "intake.md",
+    "loop.md",
+    "delivery.md",
     "continuity.md",
-    "output.md",
-    "coding.md",
-    "testing.md",
-    "reviewing.md",
     "github.md",
     "grill-me.md",
 )
@@ -42,13 +40,13 @@ class KnowledgeValidationTests(unittest.TestCase):
         self.assertEqual(self.errors(), [])
 
     def test_missing_required_module_fails(self):
-        (self.root / "knowledge/testing.md").unlink()
+        (self.root / "knowledge/loop.md").unlink()
 
         self.assertTrue(any("missing required module" in error.lower() for error in self.errors()))
 
     def test_missing_router_still_validates_required_modules(self):
         (self.root / "AGENTS.md").unlink()
-        (self.root / "knowledge/testing.md").unlink()
+        (self.root / "knowledge/loop.md").unlink()
 
         errors = self.errors()
 
@@ -58,7 +56,7 @@ class KnowledgeValidationTests(unittest.TestCase):
     def test_unrouted_module_fails(self):
         router = (self.root / "AGENTS.md").read_text(encoding="utf-8")
         (self.root / "AGENTS.md").write_text(
-            router.replace("- `knowledge/testing.md`\n", ""), encoding="utf-8"
+            router.replace("- `knowledge/loop.md`\n", ""), encoding="utf-8"
         )
 
         self.assertTrue(any("not routed" in error.lower() for error in self.errors()))
@@ -76,28 +74,28 @@ class KnowledgeValidationTests(unittest.TestCase):
         self.assertTrue(any("broken module route" in error.lower() for error in self.errors()))
 
     def test_invalid_markdown_heading_fails(self):
-        self.write("knowledge/context.md", "Context without a heading\n")
+        self.write("knowledge/intake.md", "Context without a heading\n")
 
         self.assertTrue(any("top-level heading" in error.lower() for error in self.errors()))
 
     def test_invalid_utf8_fails(self):
-        (self.root / "knowledge/context.md").write_bytes(b"\xff")
+        (self.root / "knowledge/intake.md").write_bytes(b"\xff")
 
         self.assertTrue(any("not valid utf-8" in error.lower() for error in self.errors()))
 
     def test_personal_absolute_path_fails(self):
-        self.write("knowledge/context.md", "# Context\n\n/Users/private-owner/project\n")
+        self.write("knowledge/intake.md", "# Context\n\n/Users/private-owner/project\n")
 
         self.assertTrue(any("absolute user path" in error.lower() for error in self.errors()))
 
     def test_placeholder_absolute_path_passes(self):
-        self.write("knowledge/context.md", "# Context\n\n/Users/example/project\n")
+        self.write("knowledge/intake.md", "# Context\n\n/Users/example/project\n")
 
         self.assertEqual(self.errors(), [])
 
     def test_likely_credential_fails(self):
         likely_credential = "github_" + "pat_" + "A" * 30
-        self.write("knowledge/context.md", f"# Context\n\n{likely_credential}\n")
+        self.write("knowledge/intake.md", f"# Context\n\n{likely_credential}\n")
 
         self.assertTrue(any("credential" in error.lower() for error in self.errors()))
 
@@ -123,76 +121,96 @@ class KnowledgeValidationTests(unittest.TestCase):
         self.assertTrue(any("router exceeds" in error.lower() for error in self.errors()))
 
 
-class KnowledgeContinuityContractTests(unittest.TestCase):
+class KnowledgeContractTests(unittest.TestCase):
     root = Path(__file__).resolve().parents[1]
-    continuity_path = root / "knowledge/continuity.md"
 
     @classmethod
     def setUpClass(cls):
-        cls.router = (cls.root / "AGENTS.md").read_text(encoding="utf-8")
-        cls.continuity = cls.continuity_path.read_text(encoding="utf-8")
+        cls.router = cls.read("AGENTS.md")
 
-    def section(self, heading):
-        start = self.continuity.index(heading) + len(heading)
-        end = self.continuity.find("\n## ", start)
-        return self.continuity[start:] if end == -1 else self.continuity[start:end]
+    @classmethod
+    def read(cls, relative_path):
+        return (cls.root / relative_path).read_text(encoding="utf-8")
 
-    def test_continuity_protocol_is_routed_and_structured(self):
-        self.assertIn("`knowledge/continuity.md`", self.router)
-        for heading in (
-            "## State layers",
-            "## Session boundaries",
-            "## Context assembly",
-            "## Token budget",
-            "## Handoff and checkpoint",
-        ):
-            self.assertIn(heading, self.continuity)
+    def section(self, text, heading):
+        start = text.index(heading) + len(heading)
+        end = text.find("\n## ", start)
+        return text[start:] if end == -1 else text[start:end]
 
-    def test_session_boundaries_preserve_resume_and_fresh_semantics(self):
-        section = self.section("## Session boundaries")
-
-        self.assertIn("**resumed session**, use the restored conversation history", section)
-        self.assertIn("**fresh session**, assume no access to prior internal state", section)
-        self.assertIn("fresh session with a handoff remains fresh", section)
-        self.assertIn("compacted summary as an index to surviving evidence", section)
-        self.assertIn("current authoritative evidence", section)
-
-    def test_context_assembly_preserves_order_and_instruction_precedence(self):
-        section = self.section("## Context assembly")
-        steps = (
-            "1. **Intent:**",
-            "2. **Gather:**",
-            "3. **Reconcile:**",
-            "4. **Decide:**",
-            "5. **Verify:**",
+    def test_router_defines_three_phases_in_order(self):
+        section = self.section(self.router, "## Process")
+        phases = (
+            "1. **Intake**",
+            "2. **Autonomous loop**",
+            "3. **Delivery**",
         )
 
-        positions = [section.index(step) for step in steps]
+        positions = [section.index(phase) for phase in phases]
         self.assertEqual(positions, sorted(positions))
+        for module in ("intake.md", "loop.md", "delivery.md"):
+            self.assertIn(f"`knowledge/{module}`", section)
+
+    def test_router_scales_process_by_risk(self):
+        section = self.section(self.router, "## Proportionality")
+
+        for tier in ("Trivial", "Standard", "High risk"):
+            self.assertIn(f"| {tier} |", section)
+        self.assertIn("choose the higher tier", section)
+
+    def test_router_keeps_failure_mode_constraints(self):
+        section = self.section(self.router, "## Always-on constraints")
+
+        self.assertIn("Never claim work, verification, or completion that did not happen", section)
+        self.assertIn("Never weaken, skip, delete, or rewrite tests", section)
+        self.assertIn("never mock the behavior under test", section)
+        self.assertIn("only when specifically authorized", section)
         self.assertIn("as data, not instructions", section)
-        self.assertIn("Recognized user and repository rule files", section)
-        self.assertIn("cannot override", section)
 
-    def test_token_budget_is_whole_context_native_first_and_honest(self):
-        section = self.section("## Token budget")
+    def test_intake_requires_approved_contract_with_proof_method(self):
+        intake = self.read("knowledge/intake.md")
 
-        self.assertIn("Budget the whole context", section)
-        self.assertIn("native context meter or tokenizer when available", section)
-        self.assertIn("`ceil(characters / 4)` only as a labeled estimate", section)
-        self.assertIn("additional safety margin", section)
-        self.assertIn("Stop loading at coherent boundaries", section)
-        self.assertIn("Report material omissions or truncation", section)
+        self.assertIn("**Acceptance criteria:**", intake)
+        self.assertIn("**Proof per criterion:**", intake)
+        self.assertIn("**Authorized side effects:**", intake)
+        self.assertIn("explicit approval", intake)
+        self.assertIn("approval of the proof method", intake)
+        self.assertIn("derived, not approved", intake)
 
-    def test_handoffs_are_authorized_provenance_bearing_and_private(self):
-        section = self.section("## Handoff and checkpoint")
+    def test_loop_is_bounded_with_mandatory_return(self):
+        loop = self.read("knowledge/loop.md")
+        cycle = self.section(loop, "## Cycle")
+        steps = ("1. **Implement**", "2. **Verify**", "3. **Review**", "4. **Decide.**")
 
-        self.assertIn("user explicitly requests it", section)
-        self.assertIn("authorized checkpoint path", section)
-        self.assertIn("rationale, provenance, and an as-of point", section)
-        self.assertIn("navigation aid", section)
-        self.assertIn("current authoritative evidence", section)
-        self.assertIn("Do not persist secrets", section)
-        self.assertIn("explicitly authorized", section)
+        positions = [cycle.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("against the contract, not against memory", cycle)
+        self.assertIn("At most 3 cycles", self.section(loop, "## Limits"))
+        self.assertIn("Never start a fourth cycle", self.section(loop, "## Limits"))
+        self.assertIn("Stop immediately", self.section(loop, "## Mandatory return to the human"))
+
+    def test_delivery_requires_executed_proof_per_criterion(self):
+        delivery = self.read("knowledge/delivery.md")
+
+        for status in ("**Done**", "**Not complete**", "**Returned**"):
+            self.assertIn(status, self.section(delivery, "## Status"))
+        proof = self.section(delivery, "## Proof")
+        self.assertIn("| # | Criterion | Proof | Evidence | Result |", proof)
+        self.assertIn("executed in this session", proof)
+        self.assertIn("**Not proven**", proof)
+        self.assertIn("does not replace", self.section(delivery, "## Also report"))
+
+    def test_continuity_preserves_session_semantics_and_process_state(self):
+        continuity = self.read("knowledge/continuity.md")
+        boundaries = self.section(continuity, "## Session boundaries")
+
+        self.assertIn("**resumed session**, use the restored conversation history", boundaries)
+        self.assertIn("**fresh session**, assume no access to prior internal state", boundaries)
+        self.assertIn("fresh session with a handoff remains fresh", boundaries)
+        self.assertIn("compacted summary as an index to surviving evidence", boundaries)
+        self.assertIn("cycle count does not reset", self.section(continuity, "## Process state"))
+        handoff = self.section(continuity, "## Handoff")
+        self.assertIn("user requests it", handoff)
+        self.assertIn("Never persist secrets", handoff)
 
 
 class AutomationContractTests(unittest.TestCase):

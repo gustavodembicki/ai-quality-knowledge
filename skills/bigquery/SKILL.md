@@ -5,6 +5,10 @@ description: Run BigQuery queries and estimate their cost through a guard that d
 
 # BigQuery with a cost guard
 
+> **Windows: not supported yet.** The guard is verified on Linux and macOS only.
+>
+> TODO(windows): adapt this skill for Windows. On Windows the `bq` CLI is `bq.cmd`, run through `cmd.exe`, which may misread SQL characters such as `<`, `>`, `&`, or `|` (suspected, not yet reproduced). The tests in `tests/test_bq_guard.py` are skipped on Windows because their fake `bq` is a POSIX script; give them a Windows-runnable fake and remove the skip.
+
 ## Rule
 
 Never call `bq query` directly. Run every query through `scripts/bq_guard.py`, relative to this skill directory:

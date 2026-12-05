@@ -26,7 +26,7 @@ The agent loads only the relevant files from [`knowledge/`](knowledge/):
 | [`loop.md`](knowledge/loop.md) | The bounded implement → verify → review cycle |
 | [`delivery.md`](knowledge/delivery.md) | Status and proof per acceptance criterion |
 | [`continuity.md`](knowledge/continuity.md) | Session boundaries, process state, handoffs, and context budgeting |
-| [`github.md`](knowledge/github.md) | Git, commits, branches, CI, and the pull request report (Problem, Solution, Production Impact, Proof of Delivery, Not Verified / Risks) |
+| [`github.md`](knowledge/github.md) | Git, commits, branches, CI, and the compact pull request report (visible summary, impact, risks, and CI; before/after Mermaid when architecture changes; detail in `<details>`) |
 | [`grill-me.md`](knowledge/grill-me.md) | Explicit one-question-at-a-time design interrogation |
 
 A natively resumed session may restore its conversation history. A fresh session cannot recover a previous internal state: it rebuilds context from persistent rules, current project evidence, and any explicit handoff. The contract, cycle count, and proof results are the process state to carry across boundaries; the cycle count does not reset with a new session.

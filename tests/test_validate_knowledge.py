@@ -273,19 +273,21 @@ class KnowledgeContractTests(unittest.TestCase):
         self.assertIn("**Not proven**", proof)
         self.assertIn("does not replace", self.section(delivery, "## Also report"))
 
-    def test_pull_request_report_has_ordered_sections_and_reuses_delivery_proof(self):
+    def test_pull_request_report_is_compact_with_visible_risks_and_collapsed_detail(self):
         github = self.read("knowledge/github.md")
         report = self.section(github, "## Pull request report")
-        headings = (
-            "## Problem",
-            "## Solution",
-            "## Production Impact",
-            "## Proof of Delivery",
-            "## Not Verified / Risks",
-        )
+        headings = ("## Summary", "## Impact", "## Architecture")
 
         positions = [report.index(f"    {heading}") for heading in headings]
         self.assertEqual(positions, sorted(positions))
+        self.assertLess(positions[-1], report.index("    <details><summary>Proof of delivery</summary>"))
+        self.assertIn("**Not verified / risks:**", report)
+        self.assertIn("**CI:**", report)
+        self.assertIn("Never put risks, unverified items, failures, or CI status inside `<details>`", report)
+        self.assertIn("only when components, flows, boundaries, or data", report)
+        self.assertIn("    ### Before", report)
+        self.assertIn("    ### After", report)
+        self.assertIn("```mermaid", report)
         self.assertIn("proof table from `delivery.md`", report)
         self.assertIn("repository's own template takes precedence", report)
         self.assertIn("projected monthly cost", report)

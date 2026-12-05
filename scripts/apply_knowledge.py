@@ -3,30 +3,20 @@
 import argparse
 import os
 import sys
-from pathlib import Path
 
-from knowledge_adapters import MigrationError, TOOLS, apply_knowledge
+from knowledge_adapters import (
+    MigrationError,
+    add_selection_arguments,
+    apply_knowledge,
+    selected_tools,
+)
 
 
 def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(
-        description="Apply the neutral AI quality knowledge pack to supported CLI instruction files."
+        description="Apply the neutral AI quality knowledge pack to any agent: a generic core plus thin adapters for known CLIs."
     )
-    parser.add_argument(
-        "--tool",
-        choices=("all", *TOOLS),
-        default="all",
-        help="Target one CLI or all supported CLIs (default: all).",
-    )
-    parser.add_argument(
-        "--scope",
-        choices=("user", "project"),
-        default="user",
-        help="Install globally for one user or locally in a project (default: user).",
-    )
-    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--home", type=Path, default=Path.home())
-    parser.add_argument("--project", type=Path, default=Path.cwd())
+    add_selection_arguments(parser, "Apply to")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--force",
@@ -38,7 +28,7 @@ def parse_arguments(argv=None):
 
 def main(argv=None):
     arguments = parse_arguments(argv)
-    tools = TOOLS if arguments.tool == "all" else (arguments.tool,)
+    tools = selected_tools(arguments)
     try:
         changes = apply_knowledge(
             arguments.source,
@@ -47,6 +37,7 @@ def main(argv=None):
             home=arguments.home,
             project=arguments.project,
             environment=os.environ,
+            targets=arguments.target,
             dry_run=arguments.dry_run,
             force=arguments.force,
         )

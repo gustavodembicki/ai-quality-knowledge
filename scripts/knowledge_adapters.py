@@ -8,10 +8,14 @@ from pathlib import Path
 
 
 TOOLS = ("codex", "claude", "devin", "pi")
+SELECTABLE_TOOLS = ("generic", *TOOLS)
 BEGIN_MARKER = "<!-- ai-quality-knowledge:begin -->"
 END_MARKER = "<!-- ai-quality-knowledge:end -->"
 MANIFEST_NAME = "manifest.json"
 MANIFEST_VERSION = 1
+ENTRY_POINT_NAME = "AGENTS.md"
+PAYLOAD_NAME = "ai-quality-knowledge"
+SHARED_HOME_VARIABLE = "AI_QUALITY_KNOWLEDGE_HOME"
 ROUTE_PATTERN = re.compile(r"knowledge/([a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*\.md)")
 
 
@@ -21,10 +25,21 @@ class MigrationError(RuntimeError):
 
 @dataclass(frozen=True)
 class InstallationTarget:
+    """One instruction file (or none, for a payload-only install) bound to a shared payload.
+
+    A target embeds the router unless ``import_reference`` is set, in which case its
+    managed block holds only an ``@`` import of that reference. ``payload_entry`` writes a
+    generic ``AGENTS.md`` entry point into the payload, and ``legacy_payload_directory``
+    names a per-tool payload from an earlier layout to migrate away from.
+    """
+
     tools: tuple[str, ...]
-    instruction_file: Path
+    instruction_file: Path | None
     payload_directory: Path
     module_reference_root: str
+    import_reference: str | None = None
+    payload_entry: bool = False
+    legacy_payload_directory: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -33,18 +48,35 @@ class Change:
     path: Path
 
 
-def normalize_tools(tools):
+def normalize_tools(tools, *, allow_empty=False):
     requested = tuple(dict.fromkeys(tools))
-    unknown = sorted(set(requested) - set(TOOLS))
+    unknown = sorted(set(requested) - set(SELECTABLE_TOOLS))
     if unknown:
         raise MigrationError(f"Unknown tools: {', '.join(unknown)}")
-    if not requested:
-        raise MigrationError("At least one tool is required")
-    return tuple(tool for tool in TOOLS if tool in requested)
+    if not requested and not allow_empty:
+        raise MigrationError("At least one tool or target is required")
+    return tuple(tool for tool in SELECTABLE_TOOLS if tool in requested)
 
 
-def resolve_targets(tools, scope, *, home, project, environment=None):
-    selected_tools = normalize_tools(tools)
+def user_config_directory(tool, home, environment):
+    if tool == "codex":
+        return Path(environment.get("CODEX_HOME", home / ".codex")).expanduser().absolute()
+    if tool == "claude":
+        return home / ".claude"
+    if tool == "pi":
+        return Path(
+            environment.get("PI_CODING_AGENT_DIR", home / ".pi/agent")
+        ).expanduser().absolute()
+    if environment.get("XDG_CONFIG_HOME"):
+        return Path(environment["XDG_CONFIG_HOME"]).expanduser().absolute() / "devin"
+    if environment.get("APPDATA"):
+        return Path(environment["APPDATA"]).expanduser().absolute() / "devin"
+    return home / ".config/devin"
+
+
+def resolve_targets(tools, scope, *, home, project, environment=None, targets=()):
+    targets = tuple(Path(target).expanduser().absolute() for target in targets)
+    selected_tools = normalize_tools(tools, allow_empty=bool(targets))
     if scope not in {"user", "project"}:
         raise MigrationError(f"Unknown scope: {scope}")
 
@@ -54,61 +86,78 @@ def resolve_targets(tools, scope, *, home, project, environment=None):
     raw_targets = []
 
     if scope == "user":
+        payload_directory = Path(
+            environment.get(SHARED_HOME_VARIABLE, home / f".{PAYLOAD_NAME}")
+        ).expanduser().absolute()
+        absolute_root = (payload_directory / "knowledge").as_posix()
+        if "generic" in selected_tools:
+            raw_targets.append(
+                ("generic", None, payload_directory, absolute_root, None, True, None)
+            )
         for tool in selected_tools:
-            if tool == "codex":
-                config_directory = Path(
-                    environment.get("CODEX_HOME", home / ".codex")
-                ).expanduser().absolute()
-                instruction_file = config_directory / "AGENTS.md"
-            elif tool == "claude":
-                config_directory = home / ".claude"
+            if tool == "generic":
+                continue
+            config_directory = user_config_directory(tool, home, environment)
+            if tool == "claude":
                 instruction_file = config_directory / "CLAUDE.md"
-            elif tool == "pi":
-                config_directory = Path(
-                    environment.get("PI_CODING_AGENT_DIR", home / ".pi/agent")
-                ).expanduser().absolute()
-                instruction_file = config_directory / "AGENTS.md"
+                import_reference = (payload_directory / ENTRY_POINT_NAME).as_posix()
             else:
-                if environment.get("XDG_CONFIG_HOME"):
-                    config_directory = (
-                        Path(environment["XDG_CONFIG_HOME"]).expanduser().absolute() / "devin"
-                    )
-                elif environment.get("APPDATA"):
-                    config_directory = Path(environment["APPDATA"]).expanduser().absolute() / "devin"
-                else:
-                    config_directory = home / ".config/devin"
                 instruction_file = config_directory / "AGENTS.md"
-            payload_directory = config_directory / "ai-quality-knowledge"
+                import_reference = None
             raw_targets.append(
                 (
                     tool,
                     instruction_file,
                     payload_directory,
-                    (payload_directory / "knowledge").as_posix(),
+                    absolute_root,
+                    import_reference,
+                    True,
+                    config_directory / PAYLOAD_NAME,
                 )
             )
+        for target in targets:
+            raw_targets.append(
+                ("target", target, payload_directory, absolute_root, None, True, None)
+            )
     else:
-        payload_directory = project / ".ai-quality-knowledge"
-        for tool in selected_tools:
-            instruction_file = project / ("CLAUDE.md" if tool == "claude" else "AGENTS.md")
+        payload_directory = project / f".{PAYLOAD_NAME}"
+        relative_root = f".{PAYLOAD_NAME}/knowledge"
+        if selected_tools:
+            for tool in ("generic", *(tool for tool in selected_tools if tool != "generic")):
+                if tool == "claude":
+                    raw_targets.append(
+                        (
+                            tool,
+                            project / "CLAUDE.md",
+                            payload_directory,
+                            relative_root,
+                            ENTRY_POINT_NAME,
+                            False,
+                            None,
+                        )
+                    )
+                else:
+                    raw_targets.append(
+                        (tool, project / "AGENTS.md", payload_directory, relative_root, None, False, None)
+                    )
+        for target in targets:
             raw_targets.append(
                 (
-                    tool,
-                    instruction_file,
+                    "target",
+                    target,
                     payload_directory,
-                    ".ai-quality-knowledge/knowledge",
+                    (payload_directory / "knowledge").as_posix(),
+                    None,
+                    False,
+                    None,
                 )
             )
 
     grouped = {}
-    for tool, instruction_file, payload_directory, module_reference_root in raw_targets:
-        key = (instruction_file, payload_directory, module_reference_root)
-        grouped.setdefault(key, []).append(tool)
+    for tool, *key in raw_targets:
+        grouped.setdefault(tuple(key), []).append(tool)
 
-    return [
-        InstallationTarget(tuple(grouped[key]), *key)
-        for key in grouped
-    ]
+    return [InstallationTarget(tuple(grouped[key]), *key) for key in grouped]
 
 
 def read_source(source_root):
@@ -138,7 +187,7 @@ def read_source(source_root):
     return router, modules
 
 
-def render_managed_block(router, modules, module_reference_root):
+def render_router(router, modules, module_reference_root):
     def replace_route(match):
         module = match.group(1)
         if module not in modules:
@@ -150,7 +199,21 @@ def render_managed_block(router, modules, module_reference_root):
         f"Resolve bare module references relative to `{module_reference_root}`. "
         "Read only the modules selected by the router for the current task."
     )
-    return f"{BEGIN_MARKER}\n{resolver}\n\n{rendered_router}\n{END_MARKER}"
+    return f"{resolver}\n\n{rendered_router}\n"
+
+
+def render_managed_block(router, modules, target):
+    if target.import_reference is not None:
+        body = f"@{target.import_reference}"
+    else:
+        body = render_router(router, modules, target.module_reference_root).rstrip()
+    return f"{BEGIN_MARKER}\n{body}\n{END_MARKER}"
+
+
+def render_entry_point(router, modules, target):
+    if not target.payload_entry:
+        return None
+    return render_router(router, modules, target.module_reference_root)
 
 
 def split_managed_block(content):
@@ -177,16 +240,20 @@ def sha256(content):
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def expected_manifest(router, modules):
+def expected_manifest(router, modules, entry_point=None):
+    files = {f"knowledge/{path}": sha256(content) for path, content in modules.items()}
+    if entry_point is not None:
+        files[ENTRY_POINT_NAME] = sha256(entry_point)
     return {
         "schema_version": MANIFEST_VERSION,
         "router_sha256": sha256(router),
-        "files": {f"knowledge/{path}": sha256(content) for path, content in modules.items()},
+        "files": files,
     }
 
 
-def manifest_content(router, modules):
-    return json.dumps(expected_manifest(router, modules), indent=2, sort_keys=True) + "\n"
+def manifest_content(router, modules, entry_point=None):
+    manifest = expected_manifest(router, modules, entry_point)
+    return json.dumps(manifest, indent=2, sort_keys=True) + "\n"
 
 
 def atomic_write(path, content):
@@ -221,34 +288,66 @@ def previous_managed_files(manifest_path):
     return files if isinstance(files, dict) else {}
 
 
-def plan_stale_removals(target, modules, previous_files, changes, dry_run):
-    knowledge_directory = (target.payload_directory / "knowledge").resolve()
-    for manifest_key, recorded_hash in sorted(previous_files.items()):
-        if not isinstance(manifest_key, str) or not manifest_key.startswith("knowledge/"):
+def unmodified_managed_modules(payload_directory, recorded_files, keep=()):
+    """Yield installed module paths recorded in a manifest and unchanged since then."""
+    knowledge_directory = (payload_directory / "knowledge").resolve()
+    for manifest_key, recorded_hash in sorted(recorded_files.items()):
+        if not isinstance(manifest_key, str) or not ROUTE_PATTERN.fullmatch(manifest_key):
             continue
-        relative_path = manifest_key.removeprefix("knowledge/")
-        if relative_path in modules or not ROUTE_PATTERN.fullmatch(manifest_key):
+        if manifest_key.removeprefix("knowledge/") in keep:
             continue
-        installed_path = target.payload_directory / manifest_key
+        installed_path = payload_directory / manifest_key
         if not installed_path.resolve().is_relative_to(knowledge_directory):
             continue
         if not installed_path.is_file():
             continue
         if sha256(installed_path.read_text(encoding="utf-8")) != recorded_hash:
             continue
-        changes.append(Change("remove", installed_path))
-        if not dry_run:
-            installed_path.unlink()
+        yield installed_path
+
+
+def remove_file(path, changes, dry_run):
+    changes.append(Change("remove", path))
+    if not dry_run:
+        path.unlink()
+
+
+def plan_stale_removals(target, modules, previous_files, changes, dry_run):
+    for path in unmodified_managed_modules(target.payload_directory, previous_files, keep=modules):
+        remove_file(path, changes, dry_run)
+
+
+def plan_legacy_migration(target, changes, dry_run):
+    legacy = target.legacy_payload_directory
+    if legacy is None or legacy == target.payload_directory:
+        return
+    manifest_path = legacy / MANIFEST_NAME
+    if not manifest_path.is_file():
+        return
+    removable = list(unmodified_managed_modules(legacy, previous_managed_files(manifest_path)))
+    for path in removable:
+        remove_file(path, changes, dry_run)
+    remaining = [
+        path
+        for path in legacy.rglob("*")
+        if path.is_file() and path != manifest_path and path not in removable
+    ]
+    if remaining:
+        return
+    remove_file(manifest_path, changes, dry_run)
+    if dry_run:
+        return
+    for directory in sorted(
+        (path for path in legacy.rglob("*") if path.is_dir()),
+        key=lambda path: len(path.parts),
+        reverse=True,
+    ):
+        directory.rmdir()
+    legacy.rmdir()
 
 
 def apply_target(target, router, modules, *, dry_run, force):
     changes = []
-    instruction_content = current_text(target.instruction_file) or ""
-    block = render_managed_block(
-        router, modules, target.module_reference_root
-    )
-    merged_content = merge_managed_block(instruction_content, block)
-
     manifest_path = target.payload_directory / MANIFEST_NAME
     payload_has_content = target.payload_directory.exists() and any(
         target.payload_directory.iterdir()
@@ -258,18 +357,23 @@ def apply_target(target, router, modules, *, dry_run, force):
             f"Unmanaged payload directory requires --force: {target.payload_directory}"
         )
 
-    if instruction_content and instruction_content != merged_content:
-        backup_path = target.instruction_file.with_name(
-            f"{target.instruction_file.name}.ai-quality-knowledge.bak"
+    if target.instruction_file is not None:
+        instruction_content = current_text(target.instruction_file) or ""
+        merged_content = merge_managed_block(
+            instruction_content, render_managed_block(router, modules, target)
         )
-        if BEGIN_MARKER not in instruction_content and not backup_path.exists():
-            changes.append(Change("backup", backup_path))
-            if not dry_run:
-                backup_path.parent.mkdir(parents=True, exist_ok=True)
-                backup_path.write_text(instruction_content, encoding="utf-8")
+        if instruction_content and instruction_content != merged_content:
+            backup_path = target.instruction_file.with_name(
+                f"{target.instruction_file.name}.ai-quality-knowledge.bak"
+            )
+            if BEGIN_MARKER not in instruction_content and not backup_path.exists():
+                changes.append(Change("backup", backup_path))
+                if not dry_run:
+                    backup_path.parent.mkdir(parents=True, exist_ok=True)
+                    backup_path.write_text(instruction_content, encoding="utf-8")
+        plan_write(target.instruction_file, merged_content, changes, dry_run)
 
     previous_files = previous_managed_files(manifest_path) if manifest_path.is_file() else {}
-    plan_write(target.instruction_file, merged_content, changes, dry_run)
     plan_stale_removals(target, modules, previous_files, changes, dry_run)
     for relative_path, content in modules.items():
         plan_write(
@@ -278,12 +382,16 @@ def apply_target(target, router, modules, *, dry_run, force):
             changes,
             dry_run,
         )
-    plan_write(manifest_path, manifest_content(router, modules), changes, dry_run)
+    entry_point = render_entry_point(router, modules, target)
+    if entry_point is not None:
+        plan_write(target.payload_directory / ENTRY_POINT_NAME, entry_point, changes, dry_run)
+    plan_write(manifest_path, manifest_content(router, modules, entry_point), changes, dry_run)
+    plan_legacy_migration(target, changes, dry_run)
     return changes
 
 
 def target_loadability_errors(target):
-    if "pi" not in target.tools:
+    if "pi" not in target.tools or target.instruction_file is None:
         return []
     override_path = target.instruction_file.with_name("AGENTS.override.md")
     if not override_path.is_file():
@@ -304,54 +412,61 @@ def apply_knowledge(
     environment=None,
     dry_run=False,
     force=False,
+    targets=(),
 ):
     router, modules = read_source(source_root)
-    targets = resolve_targets(
+    resolved_targets = resolve_targets(
         tools,
         scope,
         home=home,
         project=project,
         environment=environment,
+        targets=targets,
     )
     loadability_errors = [
         error
-        for target in targets
+        for target in resolved_targets
         for error in target_loadability_errors(target)
     ]
     if loadability_errors:
         raise MigrationError("; ".join(loadability_errors))
 
     changes = []
-    for target in targets:
-        changes.extend(
-            apply_target(target, router, modules, dry_run=dry_run, force=force)
-        )
+    for target in resolved_targets:
+        for change in apply_target(target, router, modules, dry_run=dry_run, force=force):
+            if change not in changes:
+                changes.append(change)
     return changes
 
 
 def check_target(target, router, modules):
     errors = []
-    instruction_content = current_text(target.instruction_file)
-    if instruction_content is None:
-        errors.append(f"Missing instruction file: {target.instruction_file}")
-    else:
-        try:
-            bounds = split_managed_block(instruction_content)
-        except MigrationError as error:
-            errors.append(f"{target.instruction_file}: {error}")
+    if target.instruction_file is not None:
+        instruction_content = current_text(target.instruction_file)
+        if instruction_content is None:
+            errors.append(f"Missing instruction file: {target.instruction_file}")
         else:
-            expected_block = render_managed_block(
-                router, modules, target.module_reference_root
-            )
-            if bounds is None:
-                errors.append(f"Missing managed router block: {target.instruction_file}")
+            try:
+                bounds = split_managed_block(instruction_content)
+            except MigrationError as error:
+                errors.append(f"{target.instruction_file}: {error}")
             else:
-                begin, end = bounds
-                if instruction_content[begin:end] != expected_block:
-                    errors.append(f"Managed router drift: {target.instruction_file}")
+                expected_block = render_managed_block(router, modules, target)
+                if bounds is None:
+                    errors.append(f"Missing managed router block: {target.instruction_file}")
+                else:
+                    begin, end = bounds
+                    if instruction_content[begin:end] != expected_block:
+                        errors.append(f"Managed router drift: {target.instruction_file}")
+
+    entry_point = render_entry_point(router, modules, target)
+    if entry_point is not None:
+        entry_path = target.payload_directory / ENTRY_POINT_NAME
+        if current_text(entry_path) != entry_point:
+            errors.append(f"Entry point drift: {entry_path}")
 
     manifest_path = target.payload_directory / MANIFEST_NAME
-    expected = expected_manifest(router, modules)
+    expected = expected_manifest(router, modules, entry_point)
     if not manifest_path.is_file():
         errors.append(f"Missing manifest: {manifest_path}")
     else:
@@ -380,6 +495,7 @@ def check_knowledge(
     home,
     project,
     environment=None,
+    targets=(),
 ):
     router, modules = read_source(source_root)
     errors = []
@@ -389,7 +505,44 @@ def check_knowledge(
         home=home,
         project=project,
         environment=environment,
+        targets=targets,
     ):
-        errors.extend(target_loadability_errors(target))
-        errors.extend(check_target(target, router, modules))
+        for error in (*target_loadability_errors(target), *check_target(target, router, modules)):
+            if error not in errors:
+                errors.append(error)
     return errors
+
+
+def add_selection_arguments(parser, verb):
+    parser.add_argument(
+        "--tool",
+        choices=("all", *SELECTABLE_TOOLS),
+        default=None,
+        help=(
+            f"{verb} one CLI, all supported CLIs, or 'generic' for the tool-neutral core only "
+            "(default: all, or none when --target is given)."
+        ),
+    )
+    parser.add_argument(
+        "--target",
+        action="append",
+        type=Path,
+        default=[],
+        metavar="FILE",
+        help="Any other instruction file to manage; may be repeated.",
+    )
+    parser.add_argument(
+        "--scope",
+        choices=("user", "project"),
+        default="user",
+        help="User-global or project-local installation (default: user).",
+    )
+    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--home", type=Path, default=Path.home())
+    parser.add_argument("--project", type=Path, default=Path.cwd())
+
+
+def selected_tools(arguments):
+    if arguments.tool is None:
+        return () if arguments.target else TOOLS
+    return TOOLS if arguments.tool == "all" else (arguments.tool,)

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-TOOLS = ("codex", "claude", "devin", "pi")
+TOOLS = ("codex", "claude", "devin", "pi", "gemini", "opencode")
 SELECTABLE_TOOLS = ("generic", *TOOLS)
 BEGIN_MARKER = "<!-- ai-quality-knowledge:begin -->"
 END_MARKER = "<!-- ai-quality-knowledge:end -->"
@@ -85,6 +85,10 @@ def user_config_directory(tool, home, environment):
         return Path(environment.get("CODEX_HOME", home / ".codex")).expanduser().absolute()
     if tool == "claude":
         return home / ".claude"
+    if tool == "gemini":
+        return home / ".gemini"
+    if tool == "opencode":
+        return home / ".config/opencode"
     if tool == "pi":
         return Path(
             environment.get("PI_CODING_AGENT_DIR", home / ".pi/agent")
@@ -123,6 +127,9 @@ def resolve_targets(tools, scope, *, home, project, environment=None, targets=()
             if tool == "claude":
                 instruction_file = config_directory / "CLAUDE.md"
                 import_reference = (payload_directory / ENTRY_POINT_NAME).as_posix()
+            elif tool == "gemini":
+                instruction_file = config_directory / "GEMINI.md"
+                import_reference = None
             else:
                 instruction_file = config_directory / "AGENTS.md"
                 import_reference = None
@@ -157,6 +164,10 @@ def resolve_targets(tools, scope, *, home, project, environment=None, targets=()
                             False,
                             None,
                         )
+                    )
+                elif tool == "gemini":
+                    raw_targets.append(
+                        (tool, project / "GEMINI.md", payload_directory, relative_root, None, False, None)
                     )
                 else:
                     raw_targets.append(

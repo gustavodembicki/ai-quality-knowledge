@@ -97,6 +97,37 @@ class KnowledgeAdapterTests(unittest.TestCase):
         for target in targets:
             self.assertEqual(target.payload_directory, self.shared)
 
+    def test_gemini_and_opencode_user_targets(self):
+        targets = resolve_targets(("gemini", "opencode"), "user", home=self.home, project=self.project, environment={})
+        by_tool = {target.tools[0]: target for target in targets}
+
+        self.assertEqual(by_tool["gemini"].instruction_file, self.home / ".gemini/GEMINI.md")
+        self.assertEqual(by_tool["opencode"].instruction_file, self.home / ".config/opencode/AGENTS.md")
+        for target in targets:
+            self.assertIsNone(target.import_reference)
+            self.assertEqual(target.payload_directory, self.shared)
+
+    def test_gemini_and_opencode_install_and_check_cleanly(self):
+        self.apply(tools=("gemini", "opencode"))
+
+        for instruction in (self.home / ".gemini/GEMINI.md", self.home / ".config/opencode/AGENTS.md"):
+            content = instruction.read_text(encoding="utf-8")
+            self.assertIn(BEGIN_MARKER, content)
+            self.assertIn(f"{self.shared.as_posix()}/knowledge/intake.md", content)
+        self.assertEqual(self.check(tools=("gemini", "opencode")), [])
+
+    def test_gemini_project_target_uses_gemini_md_and_opencode_shares_agents_md(self):
+        targets = resolve_targets(("gemini", "opencode"), "project", home=self.home, project=self.project, environment={})
+        by_file = {target.instruction_file.name: target for target in targets}
+
+        self.assertEqual(by_file["AGENTS.md"].tools, ("generic", "opencode"))
+        self.assertEqual(by_file["GEMINI.md"].tools, ("gemini",))
+        self.assertEqual(by_file["GEMINI.md"].module_reference_root, ".ai-quality-knowledge/knowledge")
+
+        self.apply(tools=("gemini", "opencode"), scope="project")
+        self.assertIn(".ai-quality-knowledge/knowledge/loop.md", (self.project / "GEMINI.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.check(tools=("gemini", "opencode"), scope="project"), [])
+
     def test_user_targets_honor_codex_xdg_and_pi_homes(self):
         environment = {
             "CODEX_HOME": str(self.root / "codex-home"),

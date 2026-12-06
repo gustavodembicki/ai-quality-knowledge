@@ -18,6 +18,9 @@ Each CLI still loads only the file it looks for, and no single global path is re
 | Claude Code | `~/.claude/CLAUDE.md` imports the entry point (`@~/.ai-quality-knowledge/AGENTS.md`, written as an absolute path) | `<project>/CLAUDE.md` holds only `@AGENTS.md` |
 | Devin CLI | Router in `$XDG_CONFIG_HOME/devin/AGENTS.md` (default `~/.config/devin/AGENTS.md`; `%APPDATA%/devin/` on Windows) | `<project>/AGENTS.md` |
 | pi | Router in `$PI_CODING_AGENT_DIR/AGENTS.md` (default `~/.pi/agent/AGENTS.md`) | `<project>/AGENTS.md` |
+| Gemini CLI | Router in `~/.gemini/GEMINI.md` | Router in `<project>/GEMINI.md` |
+| OpenCode | Router in `~/.config/opencode/AGENTS.md` | `<project>/AGENTS.md` |
+| Cursor, GitHub Copilot coding agent, Windsurf | No user-scope file; use `--target FILE` if your setup has one | `--tool generic --scope project`: they read `<project>/AGENTS.md` (check your version's documentation) |
 | Any other agent | `--target FILE` embeds the router, pointing at the shared payload | `--target FILE`, with absolute module paths |
 
 ## Installer
@@ -35,11 +38,13 @@ curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/down
 curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 - --tool claude --yes
 ```
 
+Every release since this feature carries signed build provenance for the zip and `install.py`. To verify a downloaded file was built by this repository's release workflow: `gh attestation verify install.py --repo gustavodembicki/ai-quality-knowledge`.
+
 On Windows, download and run it: `irm <url> -OutFile install.py; py install.py` (use `python` if the `py` launcher is not installed). To read before running, download the file, inspect it, and run `python3 install.py`; compare it with the release's `SHA256SUMS` if you like.
 
 | Flag | Effect |
 |---|---|
-| `--tool TOOL` | `all`, `generic`, `codex`, `claude`, `devin`, or `pi`; repeat or comma-separate. Default: the previous choices, otherwise ask. |
+| `--tool TOOL` | `all`, `generic`, `codex`, `claude`, `devin`, `pi`, `gemini`, or `opencode`; repeat or comma-separate. Default: the previous choices, otherwise ask. |
 | `--scope user\|project` | User-global (default) or project-local. |
 | `--project DIR` | Project for project scope (default: current directory). |
 | `--yes` | Apply without asking. |
@@ -88,7 +93,7 @@ python3 scripts/apply_knowledge.py --tool all --scope project --project /path/to
 python3 scripts/apply_knowledge.py --target /path/to/agent/RULES.md
 ```
 
-`--tool` accepts `all`, `generic`, `codex`, `claude`, `devin`, or `pi`. `--target` may be repeated and combined with `--tool`; when only `--target` is given, no CLI adapter is installed.
+`--tool` accepts `all`, `generic`, `codex`, `claude`, `devin`, `pi`, `gemini`, or `opencode`. `--target` may be repeated and combined with `--tool`; when only `--target` is given, no CLI adapter is installed.
 
 ### Skills
 

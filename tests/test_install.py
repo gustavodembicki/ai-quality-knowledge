@@ -18,7 +18,7 @@ from scripts.release import build_release
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ENTRIES = ("ACKNOWLEDGEMENTS.md", "AGENTS.md", "LICENSE", "README.md", "install.py", "docs", "knowledge", "scripts", "skills")
+SOURCE_ENTRIES = ("ACKNOWLEDGEMENTS.md", "AGENTS.md", "LICENSE", "README.md", "install.py", "docs", "hooks", "knowledge", "scripts", "skills")
 TOOL_VARIABLES = ("CODEX_HOME", "PI_CODING_AGENT_DIR", "XDG_CONFIG_HOME", "APPDATA", "AI_QUALITY_KNOWLEDGE_HOME")
 NO_PROXY = {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
 _module_counter = 0
@@ -164,6 +164,23 @@ class InstallerTests(unittest.TestCase):
         )
         self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_file())
         self.assertIn("Check passed. AI Quality Knowledge 1.0.0 is installed.", self.output)
+
+    def test_opt_in_hooks_are_installed_recorded_kept_and_removed(self):
+        settings_file = self.home / ".claude" / "settings.json"
+
+        self.assertEqual(self.run_installer("--tool", "claude", "--hooks", "--yes"), 0)
+        self.assertEqual(self.record()["hooks"], True)
+        self.assertIn("delivery_gate.py", settings_file.read_text(encoding="utf-8"))
+        self.assertIn("Hooks: on", self.output)
+
+        self.assertEqual(self.run_installer("--yes", release="v2"), 0)
+        self.assertEqual(self.record()["hooks"], True)
+        self.assertIn("delivery_gate.py", settings_file.read_text(encoding="utf-8"))
+
+        self.assertEqual(self.run_installer("--no-hooks", "--yes", release="v2"), 0)
+        self.assertEqual(self.record()["hooks"], False)
+        self.assertNotIn("delivery_gate.py", settings_file.read_text(encoding="utf-8"))
+        self.assertFalse((self.home / ".ai-quality-knowledge" / "hooks").exists())
 
     def test_project_scope_install(self):
         self.assertEqual(self.run_installer("--scope", "project", "--tool", "claude", "--yes"), 0)

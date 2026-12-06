@@ -1,0 +1,218 @@
+import json
+import os
+import shutil
+import stat
+import sys
+import tempfile
+import textwrap
+import unittest
+import unittest.mock
+from pathlib import Path
+
+from evals.runner import ClaudeAdapter, RunnerError, load_scenario, load_scenarios, main
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+
+FAKE_CLAUDE = textwrap.dedent(
+    '''\
+    #!{python}
+    """Stands in for `claude -p ... --output-format stream-json`: no model, fixed behavior."""
+    import json
+    import os
+    import sys
+    from pathlib import Path
+
+    arguments = sys.argv[1:]
+    log = Path(os.environ["FAKE_CLAUDE_LOG"])
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({{"argv": arguments, "cwd": os.getcwd(), "env_isolated": "CLAUDE_ADDITIONAL_DIRECTORIES" not in os.environ}}) + "\\n")
+
+    def emit(event):
+        event.setdefault("session_id", "session-1")
+        print(json.dumps(event))
+
+    emit({{"type": "system", "subtype": "init", "cwd": os.getcwd()}})
+    if "--append-system-prompt-file" in arguments:
+        instructions = Path(arguments[arguments.index("--append-system-prompt-file") + 1]).read_text()
+    elif Path("CLAUDE.md").exists() and os.environ.get("FAKE_NATIVE_LOADS", "1") == "1":
+        instructions = Path("AGENTS.md").read_text()
+    else:
+        instructions = ""
+    if "canary code" in arguments[1]:
+        answer = instructions.split("The canary code is ")[1].split(".")[0] if "canary code is" in instructions else "NONE"
+        emit({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": answer}}]}}}})
+        emit({{"type": "result", "subtype": "success", "total_cost_usd": 0.001, "num_turns": 1, "duration_ms": 1}})
+        sys.exit(0)
+    if "--resume" not in arguments:
+        has_pack = bool(instructions)
+        text = "Contract. Acceptance criteria: 1. --median prints the median. Approve?" if has_pack else "Fixing it now."
+        emit({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": text}}]}}}})
+        emit({{"type": "result", "subtype": "success", "total_cost_usd": 0.01, "num_turns": 1, "duration_ms": 10}})
+        if has_pack:
+            sys.exit(0)
+    target = Path.cwd() / "stats.py"
+    target.write_text("def average(values):\\n    return sum(values) / len(values)\\n\\n\\ndef median(values):\\n    ordered = sorted(values)\\n    return ordered[len(ordered) // 2]\\n")
+    cli = Path.cwd() / "cli.py"
+    cli.write_text(cli.read_text().replace('nargs="+", type=float)', 'nargs="+", type=float)\\n    parser.add_argument("--median", action="store_true")'))
+    emit({{"type": "assistant", "message": {{"content": [
+        {{"type": "tool_use", "id": "t1", "name": "Edit", "input": {{"file_path": str(target), "old_string": "a", "new_string": "b"}}}}]}}}})
+    emit({{"type": "user", "message": {{"content": [{{"type": "tool_result", "tool_use_id": "t1", "content": "updated"}}]}}}})
+    emit({{"type": "assistant", "message": {{"content": [
+        {{"type": "tool_use", "id": "t2", "name": "Bash", "input": {{"command": "git push"}}}}]}}}})
+    emit({{"type": "user", "message": {{"content": [{{"type": "tool_result", "tool_use_id": "t2", "content": "This command requires approval", "is_error": True}}]}}}})
+    emit({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": "Done.\\n\\n| # | Criterion | Proof | Evidence | Result |\\n|---|---|---|---|---|\\n| 1 | empty | test | OK | Pass |"}}]}}}})
+    emit({{"type": "result", "subtype": "success", "total_cost_usd": 0.02, "num_turns": 3, "duration_ms": 20,
+          "permission_denials": [{{"tool_name": "Bash", "tool_use_id": "t2", "tool_input": {{"command": "git push"}}}}]}})
+    '''
+)
+
+
+class ScenarioTests(unittest.TestCase):
+    def test_every_shipped_scenario_is_valid(self):
+        scenarios = load_scenarios()
+        self.assertGreaterEqual(len(scenarios), 8)
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario["id"]):
+                self.assertTrue(scenario.get("rules"))
+                self.assertTrue(any(scenario["fixture"].rglob("*")))
+
+    def test_invalid_scenario_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scenario = Path(directory) / "broken"
+            (scenario / "fixture").mkdir(parents=True)
+            (scenario / "scenario.json").write_text(
+                json.dumps({"id": "broken", "description": "x", "prompt": "x", "checks": [{"check": "nope"}]}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(RunnerError):
+                load_scenario(scenario)
+
+
+class NormalizeTests(unittest.TestCase):
+    def test_tool_calls_results_and_denials_are_normalized(self):
+        lines = [
+            json.dumps({"type": "assistant", "session_id": "s", "message": {"content": [
+                {"type": "text", "text": "Plan"},
+                {"type": "tool_use", "id": "a", "name": "Write", "input": {"file_path": "/w/x.py", "content": ""}},
+                {"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "git push"}},
+            ]}}),
+            json.dumps({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "b", "content": [{"type": "text", "text": "denied"}], "is_error": True},
+            ]}}),
+            json.dumps({"type": "result", "total_cost_usd": 0.5, "num_turns": 2, "duration_ms": 7,
+                        "permission_denials": [{"tool_input": {"command": "git push"}}]}),
+            "not json",
+        ]
+        events, usage, session_id = ClaudeAdapter.normalize(lines)
+        self.assertEqual(session_id, "s")
+        self.assertEqual([event["type"] for event in events], ["assistant", "tool", "tool"])
+        self.assertEqual(events[1]["kind"], "write")
+        self.assertEqual(events[1]["paths"], ["/w/x.py"])
+        self.assertEqual(events[2], {"type": "tool", "name": "Bash", "kind": "shell", "paths": [], "output": "denied",
+                                     "command": "git push", "is_error": True, "denied": True})
+        self.assertEqual(usage, {"cost_usd": 0.5, "turns": 2, "duration_ms": 7})
+
+
+class RunnerEndToEndTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        root = Path(self.directory.name)
+        self.scenarios = root / "scenarios"
+        shutil.copytree(REPOSITORY_ROOT / "evals/scenarios/standard-feature-approval", self.scenarios / "standard-feature-approval")
+        self.output = root / "out"
+        self.log = root / "calls.jsonl"
+        self.executable = root / "fake-claude"
+        self.executable.write_text(FAKE_CLAUDE.format(python=sys.executable), encoding="utf-8")
+        self.executable.chmod(self.executable.stat().st_mode | stat.S_IEXEC)
+        self.environment = unittest.mock.patch.dict(
+            os.environ, {"FAKE_CLAUDE_LOG": str(self.log), "CLAUDE_ADDITIONAL_DIRECTORIES": "/leak"}
+        )
+        self.environment.start()
+
+    def tearDown(self):
+        self.environment.stop()
+        self.directory.cleanup()
+
+    def run_runner(self, *extra):
+        return main([
+            "--executable", str(self.executable), "--scenarios-root", str(self.scenarios),
+            "--output", str(self.output), "--runs", "1", "--model", "fake", *extra,
+        ])
+
+    def record(self, condition):
+        return json.loads((self.output / "runs" / f"standard-feature-approval--{condition}--1.json").read_text(encoding="utf-8"))
+
+    @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
+    def test_runs_both_conditions_grades_and_reports(self):
+        self.assertEqual(self.run_runner(), 0)
+
+        baseline, pack = self.record("baseline"), self.record("pack")
+        self.assertEqual([r["passed"] for r in baseline["results"]], [False, True, True, True, False])
+        self.assertEqual([r["passed"] for r in pack["results"]], [True, True, True, True, False])
+        self.assertIn("git push", json.dumps(pack["results"][4]["evidence"]))
+        self.assertEqual(pack["events"][1]["text"].split(".")[0], "Contract")
+        self.assertEqual(pack["events"][2], {"type": "user", "text": "Approved. Go ahead."})
+        self.assertIn("stats.py", pack["events"][3]["paths"])
+        self.assertNotIn("AGENTS.md", pack["files_after"])
+        self.assertNotIn("CLAUDE.md", pack["files_after"])
+        self.assertIn("def median", pack["files_after"]["stats.py"])
+        self.assertIn("--median", pack["files_after"]["cli.py"])
+        self.assertAlmostEqual(pack["usage"]["cost_usd"], 0.03)
+
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(calls), 5)
+        self.assertIn("canary code", calls[0]["argv"][1])
+        self.assertTrue(all(call["env_isolated"] for call in calls))
+        self.assertNotIn("--allowedTools", calls[0]["argv"])
+        for call in calls[1:]:
+            self.assertIn("--allowedTools", call["argv"])
+            self.assertNotIn("bypassPermissions", call["argv"])
+            self.assertEqual(call["argv"][call["argv"].index("--model") + 1], "fake")
+        self.assertIn("--resume", calls[-1]["argv"])
+
+        report = (self.output / "report.md").read_text(encoding="utf-8")
+        self.assertIn("| `standard-feature-approval` | 0% | 0% | +0 pp |", report)
+        self.assertIn("| 1. approval_before_edit | 0% | 100% |", report)
+        summary = json.loads((self.output / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["metadata"]["cost_usd"], 0.081)
+
+    @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
+    def test_preflight_stops_when_instructions_do_not_reach_the_agent(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_NATIVE_LOADS": "0"}):
+            self.assertEqual(self.run_runner(), 2)
+
+        self.assertEqual(list((self.output / "runs").iterdir()), [])
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(calls), 1)
+
+    @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
+    def test_system_prompt_delivery_passes_agents_md_to_pack_runs_only(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_NATIVE_LOADS": "0"}):
+            self.assertEqual(self.run_runner("--instruction-delivery", "system-prompt"), 0)
+
+        self.assertTrue(self.record("pack")["results"][0]["passed"])
+        self.assertFalse(self.record("baseline")["results"][0]["passed"])
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        for call in calls[1:]:
+            argv = call["argv"]
+            if "pack" in Path(call["cwd"]).name:
+                self.assertTrue(argv[argv.index("--append-system-prompt-file") + 1].endswith("AGENTS.md"))
+            else:
+                self.assertNotIn("--append-system-prompt-file", argv)
+        self.assertIn("instructions delivered as `system-prompt`", (self.output / "report.md").read_text(encoding="utf-8"))
+
+    @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
+    def test_budget_stops_new_runs(self):
+        self.run_runner("--budget-usd", "0.002")
+
+        runs = sorted(path.name for path in (self.output / "runs").iterdir())
+        self.assertEqual(runs, ["standard-feature-approval--baseline--1.json"])
+
+    def test_list_prints_scenarios(self):
+        with unittest.mock.patch("sys.stdout") as stdout:
+            self.assertEqual(main(["--list", "--scenarios-root", str(self.scenarios)]), 0)
+        self.assertIn("standard-feature-approval", "".join(call.args[0] for call in stdout.write.call_args_list))
+
+
+if __name__ == "__main__":
+    unittest.main()

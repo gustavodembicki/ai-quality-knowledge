@@ -1,0 +1,92 @@
+name: Evals
+
+# Runs the agent eval scenarios against Claude Code, with and without the pack.
+# Manual only: every run calls a model and costs money. Requires the repository
+# secret ANTHROPIC_API_KEY; the budget input caps what one dispatch can spend.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model passed to the agent CLI
+        default: sonnet
+      runs:
+        description: Runs per scenario and condition
+        default: "3"
+      budget_usd:
+        description: Stop starting runs once this cost is reached
+        default: "10"
+      scenario:
+        description: One scenario id (empty runs all)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Read Python version
+        id: python-version
+        run: |
+          version="$(awk '$1 == "python" { print $2; exit }' .tool-versions)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ steps.python-version.outputs.version }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Require the API key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Set the ANTHROPIC_API_KEY repository secret to run evals."
+            exit 1
+          fi
+
+      - name: Run evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          RUNS: ${{ inputs.runs }}
+          BUDGET: ${{ inputs.budget_usd }}
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          set -- --agent claude --model "$MODEL" --runs "$RUNS" --budget-usd "$BUDGET" --output evals/results/ci
+          if [ -n "$SCENARIO" ]; then set -- "$@" --scenario "$SCENARIO"; fi
+          git config --global user.name eval
+          git config --global user.email eval@example.invalid
+          python evals/runner.py "$@"
+
+      - name: Publish report
+        if: always()
+        run: |
+          if [ -f evals/results/ci/report.md ]; then cat evals/results/ci/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload run records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results/ci
+          if-no-files-found: warn

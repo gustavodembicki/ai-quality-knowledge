@@ -14,6 +14,7 @@ END_MARKER = "<!-- ai-quality-knowledge:end -->"
 MANIFEST_NAME = "manifest.json"
 MANIFEST_VERSION = 1
 ENTRY_POINT_NAME = "AGENTS.md"
+LICENSE_NAME = "LICENSE"
 PAYLOAD_NAME = "ai-quality-knowledge"
 SHARED_HOME_VARIABLE = "AI_QUALITY_KNOWLEDGE_HOME"
 SKILLS_MANIFEST_NAME = ".ai-quality-knowledge.json"
@@ -188,6 +189,12 @@ def read_source(source_root):
     if broken_routes:
         raise MigrationError(f"Source router has broken routes: {', '.join(broken_routes)}")
     return router, modules
+
+
+def read_license(source_root):
+    """Return the source's license text, shipped with every payload so installed copies keep the notice."""
+    path = Path(source_root).expanduser().absolute() / LICENSE_NAME
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def read_skills(source_root):
@@ -369,10 +376,12 @@ def sha256(content):
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def expected_manifest(router, modules, entry_point=None):
+def expected_manifest(router, modules, entry_point=None, license_text=None):
     files = {f"knowledge/{path}": sha256(content) for path, content in modules.items()}
     if entry_point is not None:
         files[ENTRY_POINT_NAME] = sha256(entry_point)
+    if license_text is not None:
+        files[LICENSE_NAME] = sha256(license_text)
     return {
         "schema_version": MANIFEST_VERSION,
         "router_sha256": sha256(router),
@@ -380,8 +389,8 @@ def expected_manifest(router, modules, entry_point=None):
     }
 
 
-def manifest_content(router, modules, entry_point=None):
-    manifest = expected_manifest(router, modules, entry_point)
+def manifest_content(router, modules, entry_point=None, license_text=None):
+    manifest = expected_manifest(router, modules, entry_point, license_text)
     return json.dumps(manifest, indent=2, sort_keys=True) + "\n"
 
 
@@ -475,7 +484,7 @@ def plan_legacy_migration(target, changes, dry_run):
     legacy.rmdir()
 
 
-def apply_target(target, router, modules, *, dry_run, force):
+def apply_target(target, router, modules, *, dry_run, force, license_text=None):
     changes = []
     manifest_path = target.payload_directory / MANIFEST_NAME
     payload_has_content = target.payload_directory.exists() and any(
@@ -514,7 +523,11 @@ def apply_target(target, router, modules, *, dry_run, force):
     entry_point = render_entry_point(router, modules, target)
     if entry_point is not None:
         plan_write(target.payload_directory / ENTRY_POINT_NAME, entry_point, changes, dry_run)
-    plan_write(manifest_path, manifest_content(router, modules, entry_point), changes, dry_run)
+    if license_text is not None:
+        plan_write(target.payload_directory / LICENSE_NAME, license_text, changes, dry_run)
+    plan_write(
+        manifest_path, manifest_content(router, modules, entry_point, license_text), changes, dry_run
+    )
     plan_legacy_migration(target, changes, dry_run)
     return changes
 
@@ -544,6 +557,7 @@ def apply_knowledge(
     targets=(),
 ):
     router, modules = read_source(source_root)
+    license_text = read_license(source_root)
     skills = read_skills(source_root)
     resolved_targets = resolve_targets(
         tools,
@@ -570,7 +584,9 @@ def apply_knowledge(
 
     changes = []
     for target in resolved_targets:
-        for change in apply_target(target, router, modules, dry_run=dry_run, force=force):
+        for change in apply_target(
+            target, router, modules, dry_run=dry_run, force=force, license_text=license_text
+        ):
             if change not in changes:
                 changes.append(change)
     for root in skill_roots:
@@ -578,7 +594,7 @@ def apply_knowledge(
     return changes
 
 
-def check_target(target, router, modules):
+def check_target(target, router, modules, license_text=None):
     errors = []
     if target.instruction_file is not None:
         instruction_content = current_text(target.instruction_file)
@@ -605,7 +621,10 @@ def check_target(target, router, modules):
             errors.append(f"Entry point drift: {entry_path}")
 
     manifest_path = target.payload_directory / MANIFEST_NAME
-    expected = expected_manifest(router, modules, entry_point)
+    if license_text is not None and current_text(target.payload_directory / LICENSE_NAME) != license_text:
+        errors.append(f"License drift: {target.payload_directory / LICENSE_NAME}")
+
+    expected = expected_manifest(router, modules, entry_point, license_text)
     if not manifest_path.is_file():
         errors.append(f"Missing manifest: {manifest_path}")
     else:
@@ -637,6 +656,7 @@ def check_knowledge(
     targets=(),
 ):
     router, modules = read_source(source_root)
+    license_text = read_license(source_root)
     skills = read_skills(source_root)
     errors = []
     for root in resolve_skill_roots(
@@ -651,7 +671,7 @@ def check_knowledge(
         environment=environment,
         targets=targets,
     ):
-        for error in (*target_loadability_errors(target), *check_target(target, router, modules)):
+        for error in (*target_loadability_errors(target), *check_target(target, router, modules, license_text)):
             if error not in errors:
                 errors.append(error)
     return errors

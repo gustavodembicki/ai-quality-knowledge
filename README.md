@@ -83,6 +83,10 @@ python3 -m unittest discover -s tests -v
 
 Validator, CI, and contribution notes: [docs/development.md](docs/development.md).
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), and the [security policy](SECURITY.md). Ideas adopted from other projects are credited in [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+
 ## License
 
 [MIT](LICENSE)

@@ -255,6 +255,31 @@ class KnowledgeAdapterTests(unittest.TestCase):
         self.assertIn("knowledge/continuity.md", manifest["files"])
         self.assertEqual(self.check(), [])
 
+    def test_apply_ships_license_with_the_payload(self):
+        self.write(self.source / "LICENSE", "MIT License\n\nCopyright notice.\n")
+        self.apply(tools=("codex",))
+        self.apply(tools=("generic",), scope="project")
+
+        for payload in (self.shared, self.project / ".ai-quality-knowledge"):
+            self.assertEqual((payload / "LICENSE").read_text(encoding="utf-8"), "MIT License\n\nCopyright notice.\n")
+            manifest = json.loads((payload / "manifest.json").read_text(encoding="utf-8"))
+            self.assertIn("LICENSE", manifest["files"])
+        self.assertEqual(self.check(), [])
+        self.assertEqual(self.check(tools=("generic",), scope="project"), [])
+
+    def test_check_detects_license_drift(self):
+        self.write(self.source / "LICENSE", "MIT License\n")
+        self.apply()
+        (self.shared / "LICENSE").write_text("Edited\n", encoding="utf-8")
+
+        self.assertTrue(any("license drift" in error.lower() for error in self.check()))
+
+    def test_source_without_license_installs_no_license(self):
+        self.apply()
+
+        self.assertFalse((self.shared / "LICENSE").exists())
+        self.assertEqual(self.check(), [])
+
     def test_apply_removes_unmodified_module_dropped_from_source(self):
         self.write(self.source / "knowledge/retired.md", "# Retired\n")
         self.write(

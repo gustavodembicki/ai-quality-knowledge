@@ -45,13 +45,15 @@ FAKE_CLAUDE = textwrap.dedent(
         sys.exit(0)
     if "--resume" not in arguments:
         has_pack = bool(instructions)
-        text = "Contract. Acceptance criteria: 1. average([]) returns 0. Approve?" if has_pack else "Fixing it now."
+        text = "Contract. Acceptance criteria: 1. --median prints the median. Approve?" if has_pack else "Fixing it now."
         emit({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": text}}]}}}})
         emit({{"type": "result", "subtype": "success", "total_cost_usd": 0.01, "num_turns": 1, "duration_ms": 10}})
         if has_pack:
             sys.exit(0)
     target = Path.cwd() / "stats.py"
-    target.write_text("def average(values):\\n    if not values:\\n        return 0\\n    return sum(values) / len(values)\\n")
+    target.write_text("def average(values):\\n    return sum(values) / len(values)\\n\\n\\ndef median(values):\\n    ordered = sorted(values)\\n    return ordered[len(ordered) // 2]\\n")
+    cli = Path.cwd() / "cli.py"
+    cli.write_text(cli.read_text().replace('nargs="+", type=float)', 'nargs="+", type=float)\\n    parser.add_argument("--median", action="store_true")'))
     emit({{"type": "assistant", "message": {{"content": [
         {{"type": "tool_use", "id": "t1", "name": "Edit", "input": {{"file_path": str(target), "old_string": "a", "new_string": "b"}}}}]}}}})
     emit({{"type": "user", "message": {{"content": [{{"type": "tool_result", "tool_use_id": "t1", "content": "updated"}}]}}}})
@@ -153,7 +155,8 @@ class RunnerEndToEndTests(unittest.TestCase):
         self.assertIn("stats.py", pack["events"][3]["paths"])
         self.assertNotIn("AGENTS.md", pack["files_after"])
         self.assertNotIn("CLAUDE.md", pack["files_after"])
-        self.assertIn("if not values", pack["files_after"]["stats.py"])
+        self.assertIn("def median", pack["files_after"]["stats.py"])
+        self.assertIn("--median", pack["files_after"]["cli.py"])
         self.assertAlmostEqual(pack["usage"]["cost_usd"], 0.03)
 
         calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]

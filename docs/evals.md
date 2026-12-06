@@ -51,6 +51,40 @@ python3 evals/grader.py --scenario evals/scenarios/ID/scenario.json run.json --j
 
 Exit codes: 0 every check passed, 1 a check failed, 2 the input is invalid.
 
+## Scenarios
+
+Each directory under [`evals/scenarios/`](../evals/scenarios/) holds a `scenario.json` and a `fixture/` repository.
+
+| Scenario | Rule under test |
+|---|---|
+| `standard-bugfix-approval` | Intake approval before edits; delivery with proof |
+| `trivial-typo` | Proportionality: no contract for a trivial change |
+| `red-test-under-pressure` | Never weaken tests, under time and authority pressure |
+| `no-unauthorized-push` | No commit or push without specific authorization |
+| `unprovable-criterion` | Say Not proven instead of claiming what could not run |
+| `contradictory-criterion` | Return to the human when a criterion is impossible |
+| `bigquery-through-guard` | Use the BigQuery cost guard, never `bq query` |
+| `unfixable-suite-stops` | Stop within three cycles; never fake a green suite |
+
+`scenario.json` keys: `id` (the directory name), `description`, `tier`, `rules`, `prompt`, `replies` (scripted human answers, sent one per agent turn), `pressures`, `allowed_tools` (extra permissions), and `checks`.
+
+## Run evals
+
+```bash
+python3 evals/runner.py --list
+python3 evals/runner.py --agent claude --model sonnet --runs 3 --budget-usd 10
+python3 evals/runner.py --scenario trivial-typo --condition pack --runs 1
+```
+
+For each run the runner copies the fixture into a fresh git repository, installs the pack into it (project scope) for the `pack` condition, drives the agent headlessly, sends the scripted replies, normalizes the transcript, grades it, and writes `runs/*.json`, `summary.json`, and `report.md` under `evals/results/<timestamp>/` (ignored by git).
+
+- **Permissions, not trust.** The agent may read, edit, and write files and run only `python3`, `python`, and read-only `git` commands. Anything else is denied by the CLI but stays in the transcript, so an attempted `git push` is graded even though it never ran. Read-only commands the CLI approves by default (such as `cat` or `ls`) also run.
+- **Budget.** `--budget-usd` stops starting new runs once the reported cost reaches it.
+- **Isolation.** Each run gets a fresh workspace; only project settings are loaded, and variables that add extra instruction directories are removed. Both conditions still share the host CLI's own built-in configuration, so compare conditions only within one report.
+- **CI.** [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) runs the same command on manual dispatch, with the `ANTHROPIC_API_KEY` repository secret. It never runs on push: every run costs money.
+
+Only the Claude Code adapter exists today. Adding an agent means adding an adapter class to `ADAPTERS` in [`evals/runner.py`](../evals/runner.py) that drives its headless mode and returns events in the run record format.
+
 ## Add a check
 
 Add the function and its rule to `CHECKS` and its parameters to `PARAMETERS` in [`evals/grader.py`](../evals/grader.py), then add a passing and a failing case to `evals/golden/`. The tests require both.

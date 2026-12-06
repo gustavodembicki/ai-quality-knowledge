@@ -102,7 +102,7 @@ python3 scripts/check_knowledge.py --tool all --scope user
 python3 scripts/check_knowledge.py --tool all --scope project --project /path/to/project
 ```
 
-The check fails when a managed router, manifest, or module is missing, corrupted, or different from this repository.
+The check fails when a managed router, manifest, module, or the payload's `LICENSE` is missing, corrupted, or different from this repository.
 
 ## Update installed knowledge
 

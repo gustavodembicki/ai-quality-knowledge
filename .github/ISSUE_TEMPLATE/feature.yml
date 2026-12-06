@@ -1,0 +1,27 @@
+name: Proposal
+description: Propose new guidance, a skill, an adapter, or a change to the process.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Agent failure or gap
+      description: What agents do wrong today without this, with an example if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: How we would know it works
+      description: The observable change in agent behavior, ideally as an eval scenario.
+  - type: textarea
+    id: origin
+    attributes:
+      label: Origin
+      description: If the idea comes from another project, link it so it can be credited.

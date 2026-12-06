@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 PACKAGE_NAME = "ai-quality-knowledge"
-INCLUDED_FILES = ("AGENTS.md", "LICENSE", "README.md")
+INCLUDED_FILES = ("ACKNOWLEDGEMENTS.md", "AGENTS.md", "LICENSE", "README.md")
 INCLUDED_DIRECTORIES = ("docs", "knowledge", "scripts", "skills")
 IGNORED_SUFFIXES = frozenset({".pyc", ".pyo"})
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)

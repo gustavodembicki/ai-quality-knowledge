@@ -2,7 +2,7 @@
 
 A vendor-neutral quality contract for AI coding agents: it pins down **what** to build before work starts and **proves** it works at the end.
 
-Works with Codex, Claude Code, Devin CLI, pi, and any agent that reads an instruction file such as `AGENTS.md`.
+Works with Codex, Claude Code, Devin CLI, pi, Gemini CLI, OpenCode, and any agent that reads an instruction file such as `AGENTS.md` (Cursor, GitHub Copilot coding agent, and Windsurf read it at the project root).
 
 ## Intent
 

@@ -32,6 +32,7 @@ def main(argv=None):
             project=arguments.project,
             environment=os.environ,
             targets=arguments.target,
+            hooks=arguments.hooks,
         )
     except (MigrationError, OSError, UnicodeError) as error:
         print(f"Adapter check failed: {error}", file=sys.stderr)

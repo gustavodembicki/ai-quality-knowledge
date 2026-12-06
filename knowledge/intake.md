@@ -28,3 +28,4 @@ Reach a contract the human has approved before autonomous work begins. The contr
 - Keep the contract short: a few lines, not a specification document.
 - If no human can respond (a non-interactive run), proceed only when the request itself contains verifiable acceptance criteria and authorizes autonomous execution. Record the contract as derived, not approved, and flag that at delivery. Otherwise return the draft contract and stop.
 - If the user asked to be grilled, use `grill-me.md` first; its exit record seeds the contract.
+- **Persisted contract (opt-in).** When the repository has a `.ai-quality/contracts/` directory, or the user asks for one, save the approved contract there as `<short-slug>.md`, marked approved or derived and dated, before implementing. Change it only through an approved amendment, never to match what was built.

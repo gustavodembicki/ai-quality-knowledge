@@ -49,9 +49,9 @@ Windows (PowerShell):
 irm https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py -OutFile install.py; py install.py
 ```
 
-The installer detects your agent CLIs, shows a preview, asks before writing, and checks the result:
+The installer works in four numbered steps: it downloads and verifies the release, detects your agent CLIs, shows a preview grouped by directory (`--verbose` lists every file), and only after you confirm applies and checks the result:
 
-![First install: detected CLIs, preview, confirmation, and a passing check](docs/images/wizard-install.png)
+![First install: download and checksum, detected CLIs, grouped preview, confirmation, and a passing check](docs/images/wizard-install.png)
 
 To update, run the same command again: it reuses your previous choices.
 

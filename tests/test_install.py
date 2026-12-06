@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
 import unittest
 import zipfile
 from pathlib import Path
@@ -163,7 +164,114 @@ class InstallerTests(unittest.TestCase):
             self.record(), {"schema": 1, "scope": "user", "tools": ["codex", "claude"], "version": "1.0.0"}
         )
         self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_file())
-        self.assertIn("Check passed. AI Quality Knowledge 1.0.0 is installed.", self.output)
+        self.assertIn("  ✓ Check passed", self.output)
+        self.assertIn("Done. AI Quality Knowledge 1.0.0 is installed.", self.output)
+
+    def test_output_is_grouped_into_numbered_steps(self):
+        self.assertEqual(self.run_installer("--tool", "codex,claude", "--yes"), 0)
+        steps = [line for line in self.output if line.startswith("[")]
+        self.assertEqual(steps, ["[1/4] Download", "[2/4] Tools", "[3/4] Preview", "[4/4] Apply and check"])
+        self.assertIn("  ✓ Checksum verified", self.output)
+        self.assertIn("  Tools      codex, claude", self.output)
+        sep = os.sep
+        payload = next(line for line in self.output if f"~{sep}.ai-quality-knowledge{sep}" in line)
+        self.assertRegex(payload, r"^  create  ~.\.ai-quality-knowledge.\s+\(\d+ files\)$")
+        skills = [line for line in self.output if f"skills{sep} " in line]
+        self.assertEqual(len(skills), 2)
+        for line in skills:
+            self.assertIn("files: bigquery, gcs)", line)
+        self.assertIn(f"  create  ~{sep}.codex{sep}AGENTS.md", self.output)
+        self.assertFalse(any(str(self.home) in line for line in self.output))
+        total = next(line for line in self.output if line.endswith(" create") and "changes:" in line)
+        count = int(total.split()[0])
+        self.assertEqual(total, f"  {count} changes: {count} create")
+        self.assertIn(f"  ✓ Applied {count} changes", self.output)
+        self.assertIn("  ✓ Check passed", self.output)
+
+    def test_update_preview_groups_changed_files(self):
+        self.assertEqual(self.run_installer("--tool", "codex", "--yes"), 0)
+        self.output.clear()
+        self.assertEqual(self.run_installer("--tool", "codex", "--yes", release="v2"), 0)
+        sep = os.sep
+        payload = next(line for line in self.output if f"~{sep}.ai-quality-knowledge{sep}" in line)
+        self.assertRegex(payload, r"^  update  ~.\.ai-quality-knowledge.\s+\(\d+ files?\)$")
+
+    def test_mixed_actions_in_a_group_are_counted(self):
+        installer = self.installer()
+        Change = lambda action, path: types.SimpleNamespace(action=action, path=path)
+        payload = self.home / ".ai-quality-knowledge"
+        skills = self.home / ".agents" / "skills"
+        changes = [
+            Change("update", payload / "AGENTS.md"),
+            Change("create", payload / "knowledge" / "loop.md"),
+            Change("remove", payload / "knowledge" / "old.md"),
+            Change("keep", skills / "bigquery" / "config.json"),
+            Change("backup", self.home / ".claude" / "CLAUDE.md.bak"),
+        ]
+        rows = installer.preview_rows(changes, {payload: False, skills: True}, self.home)
+        sep = os.sep
+        self.assertEqual(rows, [
+            ("backup", f"~{sep}.claude{sep}CLAUDE.md.bak", ""),
+            ("change", f"~{sep}.ai-quality-knowledge{sep}", "(3 files; 1 create, 1 update, 1 remove)"),
+            ("keep", f"~{sep}.agents{sep}skills{sep}", "(1 file: bigquery)"),
+        ])
+
+    def test_verbose_preview_lists_every_file(self):
+        self.assertEqual(self.run_installer("--tool", "codex", "--dry-run", "--verbose"), 0)
+        sep = os.sep
+        loop = f"  create  ~{sep}.ai-quality-knowledge{sep}knowledge{sep}loop.md"
+        self.assertIn(loop, self.output)
+        self.assertFalse(any(line.endswith("files)") for line in self.output))
+
+    def test_style_detection(self):
+        installer = self.installer()
+
+        class Stream:
+            def __init__(self, tty, encoding="utf-8"):
+                self.tty, self.encoding = tty, encoding
+
+            def isatty(self):
+                return self.tty
+
+        style = installer.detect_style(Stream(True), {"TERM": "xterm"}, platform="linux")
+        self.assertTrue(style.color)
+        self.assertTrue(style.unicode)
+        self.assertEqual(style.green("ok"), "\033[32mok\033[0m")
+        self.assertFalse(installer.detect_style(Stream(True), {"NO_COLOR": ""}, platform="linux").color)
+        self.assertFalse(installer.detect_style(Stream(True), {"TERM": "dumb"}, platform="linux").color)
+        self.assertFalse(installer.detect_style(Stream(False), {}, platform="linux").color)
+        plain = installer.detect_style(Stream(False, "cp1252"), {}, platform="linux")
+        self.assertFalse(plain.unicode)
+        self.assertEqual((plain.check, plain.rule_char), ("OK", "-"))
+        self.assertEqual(plain.green("ok"), "ok")
+
+    def test_ascii_style_output(self):
+        installer = self.installer()
+        arguments = installer.parse_arguments(
+            ["--tool", "codex", "--yes", "--home", str(self.home), "--project", str(self.project),
+             "--archive-url", self.archive_url()]
+        )
+        style = installer.Style(color=False, unicode=False)
+        self.assertEqual(
+            installer.run(arguments, environment={}, terminal=None, out=self.output.append, style=style), 0
+        )
+        self.assertIn("  OK Check passed", self.output)
+        self.assertTrue(all(line.isascii() for line in self.output))
+
+    def test_errors_go_to_stderr(self):
+        installer = self.installer()
+
+        def failing_fetch(url):
+            raise installer.InstallError("boom")
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(sys, "stderr", stderr):
+            code = installer.main(
+                ["--tool", "codex", "--yes", "--home", str(self.home)], environment={}, fetch=failing_fetch
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("Installation failed: boom", stderr.getvalue())
+        self.assertNotIn("boom", stdout.getvalue())
 
     def test_opt_in_hooks_are_installed_recorded_kept_and_removed(self):
         settings_file = self.home / ".claude" / "settings.json"
@@ -171,7 +279,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.run_installer("--tool", "claude", "--hooks", "--yes"), 0)
         self.assertEqual(self.record()["hooks"], True)
         self.assertIn("delivery_gate.py", settings_file.read_text(encoding="utf-8"))
-        self.assertIn("Hooks: on", self.output)
+        self.assertIn("  Hooks      on", self.output)
 
         self.assertEqual(self.run_installer("--yes", release="v2"), 0)
         self.assertEqual(self.record()["hooks"], True)
@@ -191,7 +299,7 @@ class InstallerTests(unittest.TestCase):
     def test_dry_run_writes_nothing(self):
         self.assertEqual(self.run_installer("--tool", "codex", "--dry-run"), 0)
         self.assertEqual(tree(self.home), {})
-        self.assertIn("Dry run: nothing was written.", self.output)
+        self.assertIn("  Dry run: nothing was written.", self.output)
 
     def test_without_terminal_or_yes_nothing_is_written(self):
         self.assertEqual(self.run_installer("--tool", "codex"), 1)
@@ -216,7 +324,7 @@ class InstallerTests(unittest.TestCase):
         before = tree(self.home)
         self.assertEqual(self.run_installer(terminal=FakeTerminal("generic", "n")), 1)
         self.assertEqual(tree(self.home), before)
-        self.assertIn("Cancelled: nothing was written.", self.output)
+        self.assertIn("  Cancelled: nothing was written.", self.output)
 
     def test_wizard_asks_again_after_unknown_tool(self):
         terminal = FakeTerminal("cursor", "generic", "y")
@@ -229,7 +337,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.run_installer("--yes", release="v2"), 0)
         self.assertEqual(self.record()["version"], "1.0.1")
         self.assertEqual(self.record()["tools"], ["pi"])
-        self.assertIn("Installed version: 1.0.0", self.output)
+        self.assertIn("  Installed  1.0.0", self.output)
         installed_loop = self.home / ".ai-quality-knowledge" / "knowledge" / "loop.md"
         self.assertIn("Release 1.0.1 marker.", installed_loop.read_text(encoding="utf-8"))
         self.assertEqual(self.check_passes(("pi",), release="v2"), [])
@@ -245,7 +353,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.run_installer("--tool", "codex", "--yes"), 0)
         before = tree(self.home)
         self.assertEqual(self.run_installer("--yes"), 0)
-        self.assertIn("Installed files are already current.", self.output)
+        self.assertIn("  ✓ Installed files are already current.", self.output)
         self.assertEqual(tree(self.home), before)
 
     def test_checksum_mismatch_writes_nothing(self):

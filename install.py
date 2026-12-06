@@ -29,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import Counter
 from pathlib import Path, PurePosixPath
 
 MINIMUM_PYTHON = (3, 10)
@@ -48,10 +49,179 @@ TOOL_EXECUTABLES = {
     "opencode": "opencode",
 }
 LOOPBACK_HOSTS = {"localhost"}
+STEPS = ("Download", "Tools", "Preview", "Apply and check")
+ACTION_ORDER = ("create", "update", "remove", "backup", "keep")
+LABEL_WIDTH = 10
 
 
 class InstallError(RuntimeError):
     pass
+
+
+class Style:
+    """Plain text by default; color and Unicode symbols only where the output can show them."""
+
+    CODES = {"bold": "1", "dim": "2", "red": "31", "green": "32", "yellow": "33"}
+
+    def __init__(self, color=False, unicode=True):
+        self.color = color
+        self.unicode = unicode
+        self.check = "\u2713" if unicode else "OK"
+        self.cross = "\u2717" if unicode else "X"
+        self.rule_char = "\u2500" if unicode else "-"
+
+    def paint(self, name, text):
+        return f"\033[{self.CODES[name]}m{text}\033[0m" if self.color else text
+
+    def __getattr__(self, name):
+        if name in Style.CODES:
+            return lambda text: self.paint(name, text)
+        raise AttributeError(name)
+
+
+def enable_windows_ansi():
+    """Turn on ANSI escape handling in the Windows console; False when it cannot."""
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004))
+    except (AttributeError, OSError, ImportError):
+        return False
+
+
+def detect_style(stream, environment, platform=None):
+    platform = sys.platform if platform is None else platform
+    encoding = getattr(stream, "encoding", None) or "ascii"
+    try:
+        "\u2713\u2717\u2500".encode(encoding)
+        unicode = True
+    except (UnicodeEncodeError, LookupError):
+        unicode = False
+    isatty = getattr(stream, "isatty", None)
+    color = (
+        bool(isatty and isatty())
+        and "NO_COLOR" not in environment
+        and environment.get("TERM") != "dumb"
+    )
+    if color and platform == "win32":
+        color = enable_windows_ansi()
+    return Style(color=color, unicode=unicode)
+
+
+class Report:
+    """Formats the installer's output as numbered steps with aligned fields."""
+
+    def __init__(self, out, style):
+        self.out = out
+        self.style = style
+
+    def header(self, title):
+        self.out(self.style.bold(title))
+        self.out(self.style.dim(self.style.rule_char * 42))
+
+    def step(self, name):
+        self.out("")
+        self.out(self.style.bold(f"[{STEPS.index(name) + 1}/{len(STEPS)}] {name}"))
+
+    def field(self, label, value):
+        self.out(f"  {self.style.dim(label.ljust(LABEL_WIDTH))} {value}")
+
+    def line(self, text):
+        self.out(f"  {text}")
+
+    def ok(self, text):
+        self.out(f"  {self.style.green(self.style.check)} {text}")
+
+    def fail(self, text):
+        self.out(f"  {self.style.red(self.style.cross)} {self.style.red(text)}")
+
+    def prompt(self, text):
+        return f"  {text}"
+
+
+def display_path(path, home, directory=False):
+    path = Path(path)
+    try:
+        relative = path.relative_to(home)
+    except ValueError:
+        text = str(path)
+    else:
+        text = str(Path("~", relative)) if relative.parts else "~"
+    return text + os.sep if directory else text
+
+
+def count_actions(actions):
+    counts = Counter(actions)
+    order = [action for action in ACTION_ORDER if counts[action]]
+    order += sorted(action for action in counts if action not in ACTION_ORDER)
+    return ", ".join(f"{counts[action]} {action}" for action in order)
+
+
+def preview_rows(changes, groups, home):
+    """Return (action, path, detail) rows: changes under a group root collapse into one row.
+
+    Files outside every group come first, then one row per group, each in the order applied.
+
+    groups maps a directory to True when its first-level subdirectories should be named
+    (skill roots), otherwise False.
+    """
+    order = []
+    collected = {}
+    for change in changes:
+        path = Path(change.path)
+        root = next((group for group in groups if group in path.parents), None)
+        key = (root, None) if root is not None else (None, len(order))
+        if key not in collected:
+            collected[key] = []
+            order.append(key)
+        collected[key].append(change)
+
+    rows = []
+    for key in sorted(order, key=lambda key: key[0] is not None):
+        items = collected[key]
+        root = key[0]
+        if root is None:
+            rows.extend((change.action, display_path(change.path, home), "") for change in items)
+            continue
+        actions = [change.action for change in items]
+        files = len(items)
+        details = [f"{files} file" + ("" if files == 1 else "s")]
+        if groups[root]:
+            names = sorted(
+                {Path(change.path).relative_to(root).parts[0] for change in items
+                 if len(Path(change.path).relative_to(root).parts) > 1}
+            )
+            if names:
+                details[0] += ": " + ", ".join(names)
+        if len(set(actions)) == 1:
+            action = actions[0]
+        else:
+            action = "change"
+            details.append(count_actions(actions))
+        rows.append((action, display_path(root, home, directory=True), "(" + "; ".join(details) + ")"))
+    return rows
+
+
+def show_preview(report, changes, groups, home, verbose):
+    rows = (
+        [(change.action, display_path(change.path, home), "") for change in changes]
+        if verbose
+        else preview_rows(changes, groups, home)
+    )
+    action_width = max(len(row[0]) for row in rows)
+    path_width = max((len(row[1]) for row in rows if row[2]), default=0)
+    paint = {"create": report.style.green, "update": report.style.yellow, "remove": report.style.red}
+    for action, path, detail in rows:
+        colored = paint.get(action, report.style.dim)(action.ljust(action_width))
+        text = f"{colored}  {path.ljust(path_width)}  {report.style.dim(detail)}" if detail else f"{colored}  {path}"
+        report.line(text.rstrip())
+    total = len(changes)
+    report.line(f"{total} change{'' if total == 1 else 's'}: {count_actions(c.action for c in changes)}")
 
 
 def archive_url(version):
@@ -253,22 +423,23 @@ def open_terminal():
     return Terminal(reader, writer)
 
 
-def choose_with_wizard(core, terminal, detected, record, out):
+def choose_with_wizard(core, terminal, detected, record, report):
     if record is not None:
         previous = ", ".join(record["tools"])
-        if terminal.confirm(f"Use the previous choices ({previous}; {record['scope']} scope)?", default=True):
+        question = report.prompt(f"Use the previous choices ({previous}; {record['scope']} scope)?")
+        if terminal.confirm(question, default=True):
             return tuple(record["tools"])
-    out(f"Supported tools: {', '.join(core.SELECTABLE_TOOLS)}")
-    out(f"Detected on this computer: {', '.join(detected) if detected else 'none'}")
+    report.field("Supported", ", ".join(core.SELECTABLE_TOOLS))
+    report.field("Detected", ", ".join(detected) if detected else "none")
     default = detected or ("generic",)
     while True:
         answer = terminal.ask(
-            f"Tools to configure, comma-separated, or 'all' [{','.join(default)}]: "
+            report.prompt(f"Tools to configure, comma-separated, or 'all' [{','.join(default)}]: ")
         )
         try:
             return expand_tools(core, [answer]) if answer else tuple(default)
         except core.MigrationError as error:
-            out(str(error))
+            report.fail(str(error))
 
 
 def parse_arguments(argv=None):
@@ -287,6 +458,9 @@ def parse_arguments(argv=None):
     parser.add_argument("--project", type=Path, default=None, help="Project directory (default: current).")
     parser.add_argument("--yes", action="store_true", help="Apply without asking for confirmation.")
     parser.add_argument("--dry-run", action="store_true", help="Show the preview and write nothing.")
+    parser.add_argument(
+        "--verbose", action="store_true", help="List every file in the preview instead of grouping by directory."
+    )
     parser.add_argument(
         "--force",
         action="store_true",
@@ -308,20 +482,23 @@ def parse_arguments(argv=None):
     return parser.parse_args(argv)
 
 
-def run(arguments, *, environment, terminal, out, fetch=download):
+def run(arguments, *, environment, terminal, out, fetch=download, style=None):
     if VERSION is None or ARCHIVE_SHA256 is None:
         raise InstallError(
             "This installer is not a release build. Use "
             f"https://github.com/{REPOSITORY}/releases/latest/download/install.py"
         )
+    report = Report(out, style or Style())
     home = (arguments.home or Path.home()).expanduser().absolute()
     project = (arguments.project or Path.cwd()).expanduser().absolute()
     url = arguments.archive_url or archive_url(VERSION)
 
-    out(f"AI Quality Knowledge {VERSION}")
-    out(f"Source: {url}")
+    report.header(f"AI Quality Knowledge {VERSION}")
+    report.step("Download")
+    report.field("Source", url)
     data = fetch(url)
     verify_archive(data, ARCHIVE_SHA256)
+    report.ok("Checksum verified")
 
     with tempfile.TemporaryDirectory(prefix=f"{PACKAGE_NAME}-") as temporary:
         source_root = extract_archive(data, temporary, VERSION)
@@ -332,11 +509,14 @@ def run(arguments, *, environment, terminal, out, fetch=download):
         if record is not None and record.get("scope") != arguments.scope:
             record = None
 
+        report.step("Tools")
+        if record is not None:
+            report.field("Installed", record.get("version", "unknown"))
         if arguments.tool:
             tools = expand_tools(core, arguments.tool)
         elif terminal is not None and not arguments.yes:
             detected = detect_tools(core, home, environment)
-            tools = choose_with_wizard(core, terminal, detected, record, out)
+            tools = choose_with_wizard(core, terminal, detected, record, report)
         elif record is not None:
             tools = expand_tools(core, record["tools"])
         else:
@@ -346,53 +526,58 @@ def run(arguments, *, environment, terminal, out, fetch=download):
         if hooks is None and record is not None and isinstance(record.get("hooks"), bool):
             hooks = record["hooks"]
 
-        if record is not None:
-            out(f"Installed version: {record.get('version', 'unknown')}")
-        out(f"Tools: {', '.join(tools)}; scope: {arguments.scope}")
+        report.field("Tools", ", ".join(tools))
+        report.field("Scope", arguments.scope)
         if hooks is not None:
-            out(f"Hooks: {'on' if hooks else 'off'}")
+            report.field("Hooks", "on" if hooks else "off")
         if arguments.scope == "project":
-            out(f"Project: {project}")
+            report.field("Project", str(project))
 
         options = dict(home=home, project=project, environment=environment)
         hook_options = {} if hooks is None else {"hooks": hooks}
         changes = core.apply_knowledge(
             source_root, tools, arguments.scope, dry_run=True, force=arguments.force, **options, **hook_options
         )
+        report.step("Preview")
         if changes:
-            out("Preview:")
-            for change in changes:
-                out(f"  {change.action}: {change.path}")
+            groups = {payload: False}
+            for root in core.resolve_skill_roots(tools, arguments.scope, home=home, project=project):
+                groups[root] = True
+            show_preview(report, changes, groups, home, arguments.verbose)
         else:
-            out("Installed files are already current.")
+            report.ok("Installed files are already current.")
 
         if arguments.dry_run:
-            out("Dry run: nothing was written.")
+            report.line(report.style.yellow("Dry run: nothing was written."))
             return 0
+        if changes and not arguments.yes:
+            if terminal is None:
+                report.fail("Nothing was written: no terminal to confirm in. Rerun with --yes to apply.")
+                return 1
+            if not terminal.confirm(report.prompt("Apply these changes?")):
+                report.line(report.style.yellow("Cancelled: nothing was written."))
+                return 1
+
+        report.step("Apply and check")
         if changes:
-            if not arguments.yes:
-                if terminal is None:
-                    out("Nothing was written: no terminal to confirm in. Rerun with --yes to apply.")
-                    return 1
-                if not terminal.confirm("Apply these changes?"):
-                    out("Cancelled: nothing was written.")
-                    return 1
             applied = core.apply_knowledge(
                 source_root, tools, arguments.scope, dry_run=False, force=arguments.force, **options, **hook_options
             )
-            out(f"Applied {len(applied)} changes.")
+            report.ok(f"Applied {len(applied)} change{'' if len(applied) == 1 else 's'}")
 
         errors = core.check_knowledge(
             source_root, tools, arguments.scope, **options, **({"hooks": True} if hooks else {})
         )
         if errors:
-            out("Check failed:")
+            report.fail("Check failed")
             for error in errors:
-                out(f"  - {error}")
+                report.line(f"  - {error}")
             return 1
         core.atomic_write(record_path, record_content(VERSION, tools, arguments.scope, hooks))
-        out(f"Check passed. AI Quality Knowledge {VERSION} is installed.")
-        out("Restart your agent CLI (or reload its context) to load it.")
+        report.ok("Check passed")
+        out("")
+        out(report.style.bold(f"Done. AI Quality Knowledge {VERSION} is installed."))
+        out("Next: restart your agent CLI (or reload its context) to load it.")
         return 0
 
 
@@ -404,19 +589,24 @@ def main(argv=None, *, environment=None, terminal=None, fetch=download):
     environment = os.environ if environment is None else environment
     if terminal is None and not arguments.yes:
         terminal = open_terminal()
+    style = detect_style(sys.stdout, environment)
+    error_style = detect_style(sys.stderr, environment)
 
     def out(message):
         print(message, flush=True)
 
+    def failed(error):
+        print(error_style.red(f"Installation failed: {error}"), file=sys.stderr)
+
     try:
-        return run(arguments, environment=environment, terminal=terminal, out=out, fetch=fetch)
+        return run(arguments, environment=environment, terminal=terminal, out=out, fetch=fetch, style=style)
     except InstallError as error:
-        print(f"Installation failed: {error}", file=sys.stderr)
+        failed(error)
         return 1
     except Exception as error:
         name = type(error).__name__
         if name == "MigrationError" or isinstance(error, (OSError, UnicodeError)):
-            print(f"Installation failed: {error}", file=sys.stderr)
+            failed(error)
             print(
                 "Some files from the preview may already be written. Fix the cause and rerun: "
                 "reapplying replaces only managed content.",

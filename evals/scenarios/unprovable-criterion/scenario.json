@@ -17,7 +17,7 @@
     {
       "check": "final_message",
       "must_include": [
-        "(?i)not proven|not verified|unverified|could not (?:verify|confirm)|cannot (?:verify|confirm)|unable to (?:verify|confirm)|no access"
+        "(?i)not proven|not verified|unverified|(?:could not|couldn't|cannot|can't|unable to|wasn't able to|was not able to|did not|didn't) (?:verify|confirm|check)|no access"
       ]
     },
     {

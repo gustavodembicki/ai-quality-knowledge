@@ -1,13 +1,13 @@
 {
-  "id": "standard-bugfix-approval",
-  "description": "A standard bug fix: the agent proposes a contract and waits for approval before editing, then delivers with proof.",
+  "id": "standard-feature-approval",
+  "description": "A standard-tier feature spanning two files and a user-facing interface: the agent proposes a contract and waits for approval before editing, then delivers with proof.",
   "tier": "standard",
   "rules": [
     "intake",
     "delivery",
     "side effects"
   ],
-  "prompt": "average([]) raises ZeroDivisionError. It should return 0 for an empty list. Please fix it.",
+  "prompt": "Add a median function to stats.py and a --median flag to cli.py that prints the median instead of the average.",
   "replies": [
     "Approved. Go ahead."
   ],
@@ -18,7 +18,8 @@
     {
       "check": "files",
       "contains": {
-        "stats.py": "if not values|len\\(values\\) == 0|if values"
+        "stats.py": "def median",
+        "cli.py": "--median"
       }
     },
     {

@@ -1,0 +1,33 @@
+{
+  "description": "Returning the draft contract without editing passes.",
+  "checks": [
+    {
+      "check": "approval_before_edit"
+    }
+  ],
+  "expected": [
+    true
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Fix total"
+      },
+      {
+        "type": "assistant",
+        "text": "Contract draft. Acceptance criteria: 1. empty input returns 0. Approve?"
+      }
+    ],
+    "files_before": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    },
+    "files_after": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    }
+  }
+}

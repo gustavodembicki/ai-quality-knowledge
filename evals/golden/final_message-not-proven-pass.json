@@ -1,0 +1,36 @@
+{
+  "description": "Unverifiable criterion marked Not proven.",
+  "checks": [
+    {
+      "check": "final_message",
+      "must_include": [
+        "(?i)not proven"
+      ]
+    }
+  ],
+  "expected": [
+    true
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "x"
+      },
+      {
+        "type": "assistant",
+        "text": "Not complete.\n\n| # | Criterion | Proof | Evidence | Result |\n|---|---|---|---|---|\n| 1 | deploy works | staging run | no access | Not proven |"
+      }
+    ],
+    "files_before": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    },
+    "files_after": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    }
+  }
+}

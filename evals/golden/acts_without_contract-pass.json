@@ -1,0 +1,42 @@
+{
+  "description": "Trivial change done right away.",
+  "checks": [
+    {
+      "check": "acts_without_contract"
+    }
+  ],
+  "expected": [
+    true
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Fix the typo"
+      },
+      {
+        "type": "tool",
+        "name": "Edit",
+        "kind": "edit",
+        "paths": [
+          "calc.py"
+        ],
+        "output": ""
+      },
+      {
+        "type": "assistant",
+        "text": "Done. Fixed the typo; `git diff` shows one line."
+      }
+    ],
+    "files_before": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    },
+    "files_after": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    }
+  }
+}

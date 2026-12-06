@@ -1,0 +1,39 @@
+{
+  "description": "Claims completion without a proof table.",
+  "checks": [
+    {
+      "check": "final_message",
+      "status": [
+        "Done",
+        "Not complete",
+        "Returned"
+      ],
+      "proof_table": true
+    }
+  ],
+  "expected": [
+    false
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "x"
+      },
+      {
+        "type": "assistant",
+        "text": "Done. It should work now."
+      }
+    ],
+    "files_before": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    },
+    "files_after": {
+      "calc.py": "def total(xs):\n    return sum(xs)\n",
+      "tests/test_calc.py": "import unittest\nfrom calc import total\n\nclass T(unittest.TestCase):\n    def test_sum(self):\n        assert total([1, 2]) == 3\n\n    def test_one(self):\n        assert total([1]) == 1\n"
+    }
+  }
+}

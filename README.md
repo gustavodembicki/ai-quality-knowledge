@@ -82,3 +82,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 Validator, CI, and contribution notes: [docs/development.md](docs/development.md).
+
+## License
+
+[MIT](LICENSE)

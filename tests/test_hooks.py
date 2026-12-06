@@ -123,6 +123,7 @@ class BigQueryGuardTests(unittest.TestCase):
         for command in (
             "bq query 'SELECT 1'",
             "bq --project_id=p query --use_legacy_sql=false 'SELECT 1'",
+            "bq -q --format=json query 'SELECT 1'",
             "cd x && bq query 'SELECT 1'",
             "echo q | xargs bq query",
         ):
@@ -138,6 +139,17 @@ class BigQueryGuardTests(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertIsNone(self.decide(command))
+
+    def test_adversarial_flags_do_not_backtrack(self):
+        completed = subprocess.run(
+            [sys.executable, str(BIGQUERY_GUARD)],
+            input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "bq -" + "-! -" * 40}}),
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        self.assertEqual(completed.stdout, "")
 
     def test_ignores_other_tools(self):
         self.assertIsNone(self.decide("bq query 'SELECT 1'", tool_name="Read"))

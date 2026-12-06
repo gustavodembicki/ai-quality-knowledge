@@ -10,7 +10,7 @@ import json
 import re
 import sys
 
-DIRECT_QUERY = re.compile(r"(?:^|[;&|(]\s*|\bxargs\s+)bq\s+(?:--?\S+\s+)*query\b")
+DIRECT_QUERY = re.compile(r"(?:^|[;&|(]\s*|\bxargs\s+)bq\s+(?:-\S+\s+)*query\b")
 REASON = (
     "Direct `bq query` is blocked: run every BigQuery query through the bigquery skill's "
     "cost guard, `python3 scripts/bq_guard.py` (relative to the skill directory), which "

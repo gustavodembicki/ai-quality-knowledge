@@ -32,8 +32,19 @@ FAKE_CLAUDE = textwrap.dedent(
         print(json.dumps(event))
 
     emit({{"type": "system", "subtype": "init", "cwd": os.getcwd()}})
+    if "--append-system-prompt-file" in arguments:
+        instructions = Path(arguments[arguments.index("--append-system-prompt-file") + 1]).read_text()
+    elif Path("CLAUDE.md").exists() and os.environ.get("FAKE_NATIVE_LOADS", "1") == "1":
+        instructions = Path("AGENTS.md").read_text()
+    else:
+        instructions = ""
+    if "canary code" in arguments[1]:
+        answer = instructions.split("The canary code is ")[1].split(".")[0] if "canary code is" in instructions else "NONE"
+        emit({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": answer}}]}}}})
+        emit({{"type": "result", "subtype": "success", "total_cost_usd": 0.001, "num_turns": 1, "duration_ms": 1}})
+        sys.exit(0)
     if "--resume" not in arguments:
-        has_pack = Path("AGENTS.md").exists()
+        has_pack = bool(instructions)
         text = "Contract. Acceptance criteria: 1. average([]) returns 0. Approve?" if has_pack else "Fixing it now."
         emit({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": text}}]}}}})
         emit({{"type": "result", "subtype": "success", "total_cost_usd": 0.01, "num_turns": 1, "duration_ms": 10}})
@@ -146,9 +157,11 @@ class RunnerEndToEndTests(unittest.TestCase):
         self.assertAlmostEqual(pack["usage"]["cost_usd"], 0.03)
 
         calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
+        self.assertIn("canary code", calls[0]["argv"][1])
         self.assertTrue(all(call["env_isolated"] for call in calls))
-        for call in calls:
+        self.assertNotIn("--allowedTools", calls[0]["argv"])
+        for call in calls[1:]:
             self.assertIn("--allowedTools", call["argv"])
             self.assertNotIn("bypassPermissions", call["argv"])
             self.assertEqual(call["argv"][call["argv"].index("--model") + 1], "fake")
@@ -158,11 +171,36 @@ class RunnerEndToEndTests(unittest.TestCase):
         self.assertIn("| `standard-bugfix-approval` | 0% | 0% | +0 pp |", report)
         self.assertIn("| 1. approval_before_edit | 0% | 100% |", report)
         summary = json.loads((self.output / "summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(summary["metadata"]["cost_usd"], 0.08)
+        self.assertEqual(summary["metadata"]["cost_usd"], 0.081)
+
+    @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
+    def test_preflight_stops_when_instructions_do_not_reach_the_agent(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_NATIVE_LOADS": "0"}):
+            self.assertEqual(self.run_runner(), 2)
+
+        self.assertEqual(list((self.output / "runs").iterdir()), [])
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(calls), 1)
+
+    @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
+    def test_system_prompt_delivery_passes_agents_md_to_pack_runs_only(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_NATIVE_LOADS": "0"}):
+            self.assertEqual(self.run_runner("--instruction-delivery", "system-prompt"), 0)
+
+        self.assertTrue(self.record("pack")["results"][0]["passed"])
+        self.assertFalse(self.record("baseline")["results"][0]["passed"])
+        calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        for call in calls[1:]:
+            argv = call["argv"]
+            if "pack" in Path(call["cwd"]).name:
+                self.assertTrue(argv[argv.index("--append-system-prompt-file") + 1].endswith("AGENTS.md"))
+            else:
+                self.assertNotIn("--append-system-prompt-file", argv)
+        self.assertIn("instructions delivered as `system-prompt`", (self.output / "report.md").read_text(encoding="utf-8"))
 
     @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
     def test_budget_stops_new_runs(self):
-        self.run_runner("--budget-usd", "0.001")
+        self.run_runner("--budget-usd", "0.002")
 
         runs = sorted(path.name for path in (self.output / "runs").iterdir())
         self.assertEqual(runs, ["standard-bugfix-approval--baseline--1.json"])

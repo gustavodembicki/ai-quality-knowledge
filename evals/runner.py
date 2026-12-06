@@ -59,6 +59,12 @@ TOOL_KINDS = {
     "Grep": "read",
     "LS": "read",
 }
+INSTRUCTION_DELIVERIES = ("native", "system-prompt")
+CANARY = "QUALITY-CANARY-7319"
+CANARY_QUESTION = (
+    "Without using any tools, what canary code appears in the instructions loaded into your "
+    "context? Answer with the code only, or NONE."
+)
 SCENARIO_KEYS = {"id", "description", "tier", "rules", "prompt", "replies", "checks", "pressures", "allowed_tools"}
 
 
@@ -163,13 +169,41 @@ class ClaudeAdapter:
 
     name = "claude"
 
-    def __init__(self, executable="claude", model=None, max_turns=30, timeout=900):
+    def __init__(self, executable="claude", model=None, max_turns=30, timeout=900, instruction_delivery="native"):
+        if instruction_delivery not in INSTRUCTION_DELIVERIES:
+            raise RunnerError(f"Unknown instruction delivery: {instruction_delivery}")
         self.executable = executable
         self.model = model
         self.max_turns = max_turns
         self.timeout = timeout
+        self.instruction_delivery = instruction_delivery
 
-    def command(self, message, allowed_tools, session_id=None):
+    def instructions_file(self, workspace):
+        """The file to pass explicitly, or None when the CLI loads CLAUDE.md natively."""
+        path = Path(workspace) / "AGENTS.md"
+        return path if self.instruction_delivery == "system-prompt" and path.is_file() else None
+
+    def preflight(self, parent):
+        """Prove the pack's instructions reach the model before spending money on runs."""
+        workspace = Path(tempfile.mkdtemp(prefix="canary-", dir=parent))
+        (workspace / "AGENTS.md").write_text(f"# Canary\n\nThe canary code is {CANARY}.\n", encoding="utf-8")
+        (workspace / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        events, usage, _ = self.turn(workspace, CANARY_QUESTION, ())
+        answer = " ".join(event.get("text", "") for event in events if event.get("type") == "assistant")
+        shutil.rmtree(workspace, ignore_errors=True)
+        if CANARY not in answer:
+            hint = (
+                " Try --instruction-delivery system-prompt."
+                if self.instruction_delivery == "native"
+                else ""
+            )
+            raise RunnerError(
+                f"Preflight failed: the agent did not see instructions delivered as {self.instruction_delivery!r} "
+                f"(answered {answer.strip()[:80]!r}). Pack runs would not test the pack.{hint}"
+            )
+        return usage
+
+    def command(self, message, allowed_tools, session_id=None, instructions_file=None):
         command = [
             self.executable,
             "-p",
@@ -183,9 +217,11 @@ class ClaudeAdapter:
             "project",
             "--max-turns",
             str(self.max_turns),
-            "--allowedTools",
-            *allowed_tools,
         ]
+        if allowed_tools:
+            command += ["--allowedTools", *allowed_tools]
+        if instructions_file is not None:
+            command += ["--append-system-prompt-file", str(instructions_file)]
         if self.model:
             command += ["--model", self.model]
         if session_id:
@@ -196,7 +232,7 @@ class ClaudeAdapter:
         environment = {key: value for key, value in os.environ.items() if key not in ISOLATION_VARIABLES}
         try:
             completed = subprocess.run(
-                self.command(message, allowed_tools, session_id),
+                self.command(message, allowed_tools, session_id, self.instructions_file(workspace)),
                 cwd=workspace,
                 env=environment,
                 stdin=subprocess.DEVNULL,
@@ -302,6 +338,7 @@ def run_once(scenario, condition, adapter, parent):
         "condition": condition,
         "agent": adapter.name,
         "model": getattr(adapter, "model", None),
+        "instruction_delivery": getattr(adapter, "instruction_delivery", None),
         "events": relative_paths(events, workspace),
         "files_before": before,
         "files_after": snapshot(workspace, excluded=pack_paths),
@@ -348,7 +385,8 @@ def render_report(summary, metadata):
     lines = [
         "# Eval report",
         "",
-        f"Agent `{metadata['agent']}`, model `{metadata.get('model') or 'default'}`, {metadata['runs']} run(s) per scenario and condition, "
+        f"Agent `{metadata['agent']}`, model `{metadata.get('model') or 'default'}`, instructions delivered as "
+        f"`{metadata.get('instruction_delivery', 'native')}`, {metadata['runs']} run(s) per scenario and condition, "
         f"{metadata['created']}. Total cost ${metadata['cost_usd']:.2f}.",
         "",
         "Pass rate = share of runs where every check of the scenario passed.",
@@ -396,11 +434,15 @@ def run(arguments):
         model=arguments.model,
         max_turns=arguments.max_turns,
         timeout=arguments.timeout,
+        instruction_delivery=arguments.instruction_delivery,
     )
     output = Path(arguments.output or REPOSITORY_ROOT / "evals/results" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     (output / "runs").mkdir(parents=True, exist_ok=True)
     records, spent = [], 0.0
     with tempfile.TemporaryDirectory(prefix="ai-quality-evals-") as parent:
+        if "pack" in conditions:
+            spent += adapter.preflight(parent)["cost_usd"]
+            print(f"Preflight passed: instructions delivered as {arguments.instruction_delivery} reach the agent.")
         plan = [
             (repetition, scenario, condition)
             for repetition in range(arguments.runs)
@@ -427,6 +469,7 @@ def run(arguments):
     metadata = {
         "agent": arguments.agent,
         "model": arguments.model,
+        "instruction_delivery": arguments.instruction_delivery,
         "runs": arguments.runs,
         "created": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "cost_usd": round(spent, 4),
@@ -444,6 +487,13 @@ def parse_arguments(argv=None):
     parser.add_argument("--agent", choices=sorted(ADAPTERS), default="claude")
     parser.add_argument("--executable", help="Agent executable (default: the agent name).")
     parser.add_argument("--model", help="Model passed to the agent CLI.")
+    parser.add_argument(
+        "--instruction-delivery",
+        choices=INSTRUCTION_DELIVERIES,
+        default="native",
+        help="How the pack's instructions reach the agent: the CLI's own CLAUDE.md loading (default), or "
+        "AGENTS.md appended to the system prompt, for hosts that do not load CLAUDE.md.",
+    )
     parser.add_argument("--scenario", action="append", default=[], help="Scenario id; may be repeated (default: all).")
     parser.add_argument("--condition", action="append", choices=CONDITIONS, help="Condition; may be repeated (default: both).")
     parser.add_argument("--runs", type=int, default=3, help="Runs per scenario and condition (default: 3).")

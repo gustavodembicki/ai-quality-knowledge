@@ -48,13 +48,26 @@ Every Markdown file under `knowledge/` must be routed by [`AGENTS.md`](../AGENTS
 
 Skills here direct the agent to use an application through a specific procedure, and they never hold credentials.
 
+A skill belongs in this repository only when all of these hold:
+
+- **It guards against a costly or unsafe mistake**, such as an unbounded cloud bill or an unauthorized mutation, not convenience alone.
+- **It is enforced by code, not prose**: a script the agent must go through (like `bq_guard.py`), with tests.
+- **It is configurable without editing it**: thresholds and prices in `config.json`, validated by `config.schema.json`, kept on update.
+- **It has an eval scenario** under `evals/scenarios/` that shows the agent following it.
+
+The current skills target Google Cloud because that is where they were needed first; skills for other providers are welcome on the same terms.
+
 ## CI
 
 GitHub Actions runs [`.github/workflows/validate.yml`](../.github/workflows/validate.yml) on pushes, pull requests, and manual dispatch, on Ubuntu with the pinned Python and with Python 3.10, and on macOS and Windows with the pinned Python. Each job runs all unit and integration tests and validates the real knowledge repository.
 
+## Lint
+
+CI runs `ruff check --select E9,F .` (syntax errors and pyflakes: undefined names, unused imports) with a pinned ruff version, on one job. Ruff is a CI-only tool; the runtime stays dependency-free.
+
 ## Releases
 
-Every merge to `main` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it reruns the tests and the validator, computes the next version, builds the assets with [`scripts/release.py`](../scripts/release.py), and publishes a GitHub release with notes generated from the merged pull requests.
+Every merge to `main` runs [`.github/workflows/release.yml`](../.github/workflows/release.yml): it reruns the tests and the validator, computes the next version, builds the assets with [`scripts/release.py`](../scripts/release.py), attests their build provenance, and publishes a GitHub release with notes generated from the merged pull requests.
 
 The version follows `MAJOR.MINOR.PATCH`. The first release is `1.0.0`. Label the pull request to choose the bump; without a label it is a patch:
 

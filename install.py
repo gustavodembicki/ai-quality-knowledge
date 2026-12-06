@@ -39,7 +39,14 @@ ARCHIVE_SHA256 = None  # Stamped by scripts/release.py.
 RECORD_NAME = "install.json"
 RECORD_SCHEMA = 1
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
-TOOL_EXECUTABLES = {"codex": "codex", "claude": "claude", "devin": "devin", "pi": "pi"}
+TOOL_EXECUTABLES = {
+    "codex": "codex",
+    "claude": "claude",
+    "devin": "devin",
+    "pi": "pi",
+    "gemini": "gemini",
+    "opencode": "opencode",
+}
 LOOPBACK_HOSTS = {"localhost"}
 
 
@@ -273,7 +280,7 @@ def parse_arguments(argv=None):
         action="append",
         default=[],
         metavar="TOOL",
-        help="all, generic, codex, claude, devin or pi; may be repeated or comma-separated "
+        help="all, generic, codex, claude, devin, pi, gemini or opencode; may be repeated or comma-separated "
         "(default: the previous choices, otherwise ask).",
     )
     parser.add_argument("--scope", choices=("user", "project"), default="user")

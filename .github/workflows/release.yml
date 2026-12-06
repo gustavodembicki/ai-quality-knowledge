@@ -7,6 +7,8 @@ on:
 permissions:
   contents: write
   pull-requests: read
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release
@@ -60,6 +62,14 @@ jobs:
       - name: Build release assets
         if: steps.version.outputs.skip == 'false'
         run: python scripts/release.py build --version "${{ steps.version.outputs.version }}" --output dist
+
+      - name: Attest build provenance
+        if: steps.version.outputs.skip == 'false'
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/install.py
 
       - name: Publish release
         if: steps.version.outputs.skip == 'false'

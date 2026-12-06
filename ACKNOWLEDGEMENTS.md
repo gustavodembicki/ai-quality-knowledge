@@ -11,3 +11,4 @@ This project stands on ideas from others. Each entry names the source, its autho
 | [Superpowers](https://github.com/obra/superpowers) | Jesse Vincent | MIT | Testing guidance like code: watch an agent fail without it before claiming it helps, and test under pressure. Basis of the baseline-versus-pack design in [docs/evals.md](docs/evals.md). |
 | [SkillsBench](https://arxiv.org/abs/2602.12670) | The SkillsBench authors | See upstream | Deterministic verifiers over full trajectories, and comparing runs with and without the guidance. |
 | [skill-creator](https://github.com/anthropics/skills) | Anthropic | See upstream | Eval cases as prompts with assertions, run several times to measure variance. |
+| [Spec Kit](https://github.com/github/spec-kit) | GitHub | MIT | Persisting the approved specification as a file in the repository, adopted as the opt-in persisted contract in [`knowledge/intake.md`](knowledge/intake.md). |

@@ -15,7 +15,7 @@ Works with Codex, Claude Code, Devin CLI, pi, and any agent that reads an instru
 - Teaching general engineering practice that capable agents already know.
 - Replacing repository-local rules; those stay authoritative, and the pack holds no company, repository, or domain-specific guidance.
 - Installing MCP servers, credentials, hooks, plugins, or permissions, or changing real configuration just by being cloned.
-- Persisting or ingesting session transcripts, private briefs, or handoffs automatically, or guaranteeing exact token counts across models.
+- Persisting or ingesting session transcripts, private briefs, or handoffs automatically (a contract is saved only where the repository opts in with `.ai-quality/contracts/`), or guaranteeing exact token counts across models.
 
 ## Why it works
 

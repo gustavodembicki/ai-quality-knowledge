@@ -45,6 +45,7 @@ On Windows, download and run it: `irm <url> -OutFile install.py; py install.py` 
 | `--yes` | Apply without asking. |
 | `--dry-run` | Show the preview and write nothing. |
 | `--force` | Adopt an existing unmanaged payload or skill directory; never offered by the wizard. |
+| `--hooks` / `--no-hooks` | Claude Code only, opt-in: install or remove the enforcement hooks ([below](#opt-in-claude-code-hooks)). Default: the previous choice, otherwise off. |
 
 How it behaves:
 
@@ -55,6 +56,19 @@ How it behaves:
 - **Failure.** A checksum, archive, or preflight error writes nothing. An error while applying may leave part of the preview written; fix the cause and rerun, which replaces only managed content.
 
 Uninstall is not provided yet.
+
+## Opt-in Claude Code hooks
+
+Instructions ask; hooks enforce. With `--hooks` (installer, `apply_knowledge.py`, or `check_knowledge.py`) and the `claude` tool, two hooks are installed into the payload's `hooks/` directory and registered in Claude Code's `settings.json` (`~/.claude/settings.json`, or `<project>/.claude/settings.json` at project scope):
+
+| Hook | Event | Effect |
+|---|---|---|
+| [`delivery_gate.py`](../hooks/delivery_gate.py) | `Stop` | If the turn edited files, ran nothing after the last edit, and the reply does not say what is unverified, the stop is blocked once and the agent is asked to verify or mark the result Not proven. Turns without edits are never blocked. |
+| [`bigquery_guard.py`](../hooks/bigquery_guard.py) | `PreToolUse` (Bash) | Denies `bq query` run directly, pointing the agent to the bigquery skill's cost guard. `bq show`, `bq ls`, and the guard itself are allowed. |
+
+- **Your settings are kept.** Only entries whose command points at `ai-quality-knowledge/hooks/` are managed; every other setting and hook stays. The file is backed up once, as `settings.json.ai-quality-knowledge.bak`, before the first change. An unreadable `settings.json` stops the install without writing it.
+- **Off again.** `--no-hooks` removes the managed entries and scripts. Running the installer without either flag keeps the previous choice.
+- **Commands.** Hooks run with `python3` (`py -3` on Windows). Windows hooks are not tested in CI yet.
 
 ## Install from a clone
 

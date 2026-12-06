@@ -14,7 +14,7 @@ Carry task state across long, resumed, compacted, or fresh sessions without mist
 
 ## Process state
 
-Preserve across boundaries: the contract and whether it was approved or derived, the current cycle, proof results so far, open findings, and pending human decisions. The cycle count does not reset because the session did.
+Preserve across boundaries: the contract and whether it was approved or derived, the current cycle, proof results so far, open findings, and pending human decisions. The cycle count does not reset because the session did. When the contract is persisted (see `intake.md`), record that state in the same file as it changes; it is the handoff for the next session, verified against current evidence on load.
 
 ## Context budget
 

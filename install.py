@@ -190,8 +190,10 @@ def read_record(path):
     return record
 
 
-def record_content(version, tools, scope):
+def record_content(version, tools, scope, hooks=None):
     record = {"schema": RECORD_SCHEMA, "version": version, "tools": list(tools), "scope": scope}
+    if hooks is not None:
+        record["hooks"] = hooks
     return json.dumps(record, indent=2, sort_keys=True) + "\n"
 
 
@@ -283,6 +285,17 @@ def parse_arguments(argv=None):
         action="store_true",
         help="Adopt an existing unmanaged payload or skill directory without deleting its files.",
     )
+    hooks = parser.add_mutually_exclusive_group()
+    hooks.add_argument(
+        "--hooks",
+        dest="hooks",
+        action="store_const",
+        const=True,
+        default=None,
+        help="Claude Code only, opt-in: also install the delivery-evidence and BigQuery-guard hooks "
+        "(default: the previous choice, otherwise off).",
+    )
+    hooks.add_argument("--no-hooks", dest="hooks", action="store_const", const=False, help="Remove the opt-in hooks.")
     parser.add_argument("--archive-url", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, default=None, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -322,14 +335,23 @@ def run(arguments, *, environment, terminal, out, fetch=download):
         else:
             raise InstallError("No terminal to ask in: pass --tool (for example --tool claude) and --yes")
 
+        hooks = arguments.hooks
+        if hooks is None and record is not None and isinstance(record.get("hooks"), bool):
+            hooks = record["hooks"]
+
         if record is not None:
             out(f"Installed version: {record.get('version', 'unknown')}")
         out(f"Tools: {', '.join(tools)}; scope: {arguments.scope}")
+        if hooks is not None:
+            out(f"Hooks: {'on' if hooks else 'off'}")
         if arguments.scope == "project":
             out(f"Project: {project}")
 
         options = dict(home=home, project=project, environment=environment)
-        changes = core.apply_knowledge(source_root, tools, arguments.scope, dry_run=True, force=arguments.force, **options)
+        hook_options = {} if hooks is None else {"hooks": hooks}
+        changes = core.apply_knowledge(
+            source_root, tools, arguments.scope, dry_run=True, force=arguments.force, **options, **hook_options
+        )
         if changes:
             out("Preview:")
             for change in changes:
@@ -349,17 +371,19 @@ def run(arguments, *, environment, terminal, out, fetch=download):
                     out("Cancelled: nothing was written.")
                     return 1
             applied = core.apply_knowledge(
-                source_root, tools, arguments.scope, dry_run=False, force=arguments.force, **options
+                source_root, tools, arguments.scope, dry_run=False, force=arguments.force, **options, **hook_options
             )
             out(f"Applied {len(applied)} changes.")
 
-        errors = core.check_knowledge(source_root, tools, arguments.scope, **options)
+        errors = core.check_knowledge(
+            source_root, tools, arguments.scope, **options, **({"hooks": True} if hooks else {})
+        )
         if errors:
             out("Check failed:")
             for error in errors:
                 out(f"  - {error}")
             return 1
-        core.atomic_write(record_path, record_content(VERSION, tools, arguments.scope))
+        core.atomic_write(record_path, record_content(VERSION, tools, arguments.scope, hooks))
         out(f"Check passed. AI Quality Knowledge {VERSION} is installed.")
         out("Restart your agent CLI (or reload its context) to load it.")
         return 0

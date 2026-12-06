@@ -38,6 +38,7 @@ def main(argv=None):
             project=arguments.project,
             environment=os.environ,
             targets=arguments.target,
+            hooks=arguments.hooks,
             dry_run=arguments.dry_run,
             force=arguments.force,
         )

@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -25,6 +26,23 @@ ROUTE_PATTERN = re.compile(r"knowledge/([a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*
 
 class MigrationError(RuntimeError):
     pass
+
+
+def hooks_module():
+    """Load scripts/claude_hooks.py by path: this module is itself loaded by path from releases."""
+    path = Path(__file__).resolve().with_name("claude_hooks.py")
+    spec = importlib.util.spec_from_file_location("ai_quality_knowledge_claude_hooks", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def hook_payloads(tools, scope, *, home, project, environment):
+    """Payload directories that Claude Code hooks attach to; hooks require the claude tool."""
+    if "claude" not in tools:
+        raise MigrationError("Hooks are for Claude Code only: include the claude tool (--tool claude)")
+    targets = resolve_targets(("claude",), scope, home=home, project=project, environment=environment)
+    return sorted({target.payload_directory for target in targets})
 
 
 @dataclass(frozen=True)
@@ -555,6 +573,7 @@ def apply_knowledge(
     dry_run=False,
     force=False,
     targets=(),
+    hooks=None,
 ):
     router, modules = read_source(source_root)
     license_text = read_license(source_root)
@@ -591,6 +610,21 @@ def apply_knowledge(
                 changes.append(change)
     for root in skill_roots:
         changes.extend(apply_skill_root(root, skills, dry_run=dry_run))
+    if hooks is not None:
+        module = hooks_module()
+        payloads = hook_payloads(
+            normalize_tools(tools, allow_empty=True), scope, home=home, project=project,
+            environment=os.environ if environment is None else environment,
+        )
+        for payload in payloads:
+            try:
+                module.apply_hooks(
+                    source_root, scope, home=Path(home), project=Path(project), payload_directory=payload,
+                    enable=hooks, dry_run=dry_run,
+                    change=lambda action, path: changes.append(Change(action, path)),
+                )
+            except module.HookError as error:
+                raise MigrationError(str(error)) from error
     return changes
 
 
@@ -654,11 +688,21 @@ def check_knowledge(
     project,
     environment=None,
     targets=(),
+    hooks=None,
 ):
     router, modules = read_source(source_root)
     license_text = read_license(source_root)
     skills = read_skills(source_root)
     errors = []
+    if hooks:
+        module = hooks_module()
+        for payload in hook_payloads(
+            normalize_tools(tools, allow_empty=True), scope, home=home, project=project,
+            environment=os.environ if environment is None else environment,
+        ):
+            errors.extend(
+                module.check_hooks(source_root, scope, home=Path(home), project=Path(project), payload_directory=payload)
+            )
     for root in resolve_skill_roots(
         normalize_tools(tools, allow_empty=True), scope, home=home, project=project, targets=targets
     ):
@@ -704,6 +748,18 @@ def add_selection_arguments(parser, verb):
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--project", type=Path, default=Path.cwd())
+    hooks = parser.add_mutually_exclusive_group()
+    hooks.add_argument(
+        "--hooks",
+        dest="hooks",
+        action="store_const",
+        const=True,
+        default=None,
+        help="Claude Code only, opt-in: install the delivery-evidence and BigQuery-guard hooks.",
+    )
+    hooks.add_argument(
+        "--no-hooks", dest="hooks", action="store_const", const=False, help="Remove the opt-in hooks."
+    )
 
 
 def selected_tools(arguments):

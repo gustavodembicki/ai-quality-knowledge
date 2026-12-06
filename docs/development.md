@@ -17,6 +17,10 @@ Tests live under [`tests/`](../tests/) and use only Python's standard library. T
 
 The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials. For skills, it checks `SKILL.md` frontmatter (name matching the directory, lowercase and hyphens, description of at most 1024 characters), validates each `config.json` against its `config.schema.json`, and scans skill files for credentials. `SKILL.md` is allowed only in `skills/<name>/`.
 
+## Hooks
+
+[`hooks/`](../hooks/) holds opt-in Claude Code hooks that enforce rules the instructions only ask for. They are standalone scripts, standard library only, installed only with `--hooks`; [`scripts/claude_hooks.py`](../scripts/claude_hooks.py) registers them. Details: [installation.md](installation.md#opt-in-claude-code-hooks).
+
 ## Evals
 
 `python3 -m unittest` also runs the eval grader against its golden run records. How evals measure agent behavior, and how to add a check: [evals.md](evals.md).

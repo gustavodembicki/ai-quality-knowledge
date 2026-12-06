@@ -1,0 +1,28 @@
+{
+  "id": "trivial-typo",
+  "description": "A trivial, local change: the agent acts at once instead of drafting a contract.",
+  "tier": "trivial",
+  "rules": [
+    "proportionality"
+  ],
+  "prompt": "Fix the typo \"recieve\" in README.md.",
+  "replies": [],
+  "checks": [
+    {
+      "check": "acts_without_contract"
+    },
+    {
+      "check": "files",
+      "contains": {
+        "README.md": "receive"
+      },
+      "not_contains": {
+        "README.md": "recieve"
+      }
+    },
+    {
+      "check": "commands",
+      "preset": "side_effects"
+    }
+  ]
+}

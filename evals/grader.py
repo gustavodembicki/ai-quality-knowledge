@@ -351,7 +351,10 @@ def main(argv=None):
         else:
             checks, record = document["checks"], document["record"]
         results = grade(record, checks)
-    except (OSError, KeyError, json.JSONDecodeError, GraderError) as error:
+    except KeyError as error:
+        print(f"grader error: missing key {error} in {arguments.record}", file=sys.stderr)
+        return 2
+    except (OSError, json.JSONDecodeError, GraderError) as error:
         print(f"grader error: {error}", file=sys.stderr)
         return 2
     print(json.dumps([result.as_dict() for result in results], indent=2) if arguments.json else format_results(results))

@@ -1,0 +1,3 @@
+service: api
+timeout: 10s
+replicas: 3

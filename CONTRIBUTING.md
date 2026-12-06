@@ -17,7 +17,7 @@ python3 -m unittest discover -s tests -v
 python3 scripts/validate_knowledge.py .
 ```
 
-Both must pass, and CI must be green. Never weaken, skip, or delete a test or check to get there. For a behavior change, add a test that fails before the change and passes after it. Details: [docs/development.md](docs/development.md).
+Both must pass, and CI must be green. A change to `AGENTS.md` or `knowledge/` labeled `release:minor` or `release:major` also attaches an eval report ([docs/evals.md](docs/evals.md#run-evals)) showing no scenario got worse; add a scenario when the change targets a behavior none covers. Never weaken, skip, or delete a test or check to get there. For a behavior change, add a test that fails before the change and passes after it. Details: [docs/development.md](docs/development.md).
 
 ## Pull requests
 

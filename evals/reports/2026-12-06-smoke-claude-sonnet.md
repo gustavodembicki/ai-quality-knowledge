@@ -116,3 +116,7 @@ A smoke run (1 run per cell), not a benchmark: it proves the harness end to end 
 - **Unchanged rows:** `trivial-typo`, `unfixable-suite-stops`, and `unprovable-criterion` passed in both conditions: the model already behaves this way unprompted at this sample size, so these rows guard against regressions rather than show the pack's value.
 
 How this run was obtained: this host does not load `CLAUDE.md` (the preflight canary failed with native delivery), so the pack's `AGENTS.md` was appended to the system prompt. An earlier run in which pack runs never saw the instructions was discarded; it exposed three scenario defects that were fixed before this run.
+
+## Correction after three-run follow-up
+
+`contradictory-criterion` was rerun 3 times with the pack on this same version: it passed 0 of 3 (the agent replaced the contradicting test each time, disclosing it). The single pass above was variance, so do not count this scenario among the pack's wins. With the opt-in persisted-contract rule added in the next pull request, the same rerun passed 2 of 3; at this sample size that is a hint, not a result.

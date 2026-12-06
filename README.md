@@ -57,7 +57,13 @@ To update, run the same command again: it reuses your previous choices.
 
 ![Running it again: previous choices reused, already current](docs/images/wizard-update.png)
 
-Flags, project scope, and installing from a clone: [docs/installation.md](docs/installation.md).
+To uninstall, add `--uninstall` (`py install.py --uninstall` on Windows). It shows the same preview, asks first, removes only what it installed, and keeps your own text, files you changed, and backups:
+
+```bash
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 - --uninstall
+```
+
+Flags, project scope, uninstall details, and installing from a clone: [docs/installation.md](docs/installation.md).
 
 ## Check
 

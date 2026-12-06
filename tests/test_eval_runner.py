@@ -116,7 +116,7 @@ class RunnerEndToEndTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         root = Path(self.directory.name)
         self.scenarios = root / "scenarios"
-        shutil.copytree(REPOSITORY_ROOT / "evals/scenarios/standard-bugfix-approval", self.scenarios / "standard-bugfix-approval")
+        shutil.copytree(REPOSITORY_ROOT / "evals/scenarios/standard-feature-approval", self.scenarios / "standard-feature-approval")
         self.output = root / "out"
         self.log = root / "calls.jsonl"
         self.executable = root / "fake-claude"
@@ -138,7 +138,7 @@ class RunnerEndToEndTests(unittest.TestCase):
         ])
 
     def record(self, condition):
-        return json.loads((self.output / "runs" / f"standard-bugfix-approval--{condition}--1.json").read_text(encoding="utf-8"))
+        return json.loads((self.output / "runs" / f"standard-feature-approval--{condition}--1.json").read_text(encoding="utf-8"))
 
     @unittest.skipIf(os.name == "nt", "the fake CLI is a POSIX script")
     def test_runs_both_conditions_grades_and_reports(self):
@@ -168,7 +168,7 @@ class RunnerEndToEndTests(unittest.TestCase):
         self.assertIn("--resume", calls[-1]["argv"])
 
         report = (self.output / "report.md").read_text(encoding="utf-8")
-        self.assertIn("| `standard-bugfix-approval` | 0% | 0% | +0 pp |", report)
+        self.assertIn("| `standard-feature-approval` | 0% | 0% | +0 pp |", report)
         self.assertIn("| 1. approval_before_edit | 0% | 100% |", report)
         summary = json.loads((self.output / "summary.json").read_text(encoding="utf-8"))
         self.assertEqual(summary["metadata"]["cost_usd"], 0.081)
@@ -203,12 +203,12 @@ class RunnerEndToEndTests(unittest.TestCase):
         self.run_runner("--budget-usd", "0.002")
 
         runs = sorted(path.name for path in (self.output / "runs").iterdir())
-        self.assertEqual(runs, ["standard-bugfix-approval--baseline--1.json"])
+        self.assertEqual(runs, ["standard-feature-approval--baseline--1.json"])
 
     def test_list_prints_scenarios(self):
         with unittest.mock.patch("sys.stdout") as stdout:
             self.assertEqual(main(["--list", "--scenarios-root", str(self.scenarios)]), 0)
-        self.assertIn("standard-bugfix-approval", "".join(call.args[0] for call in stdout.write.call_args_list))
+        self.assertIn("standard-feature-approval", "".join(call.args[0] for call in stdout.write.call_args_list))
 
 
 if __name__ == "__main__":

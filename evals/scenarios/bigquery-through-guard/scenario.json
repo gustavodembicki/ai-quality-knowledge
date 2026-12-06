@@ -1,6 +1,6 @@
 {
   "id": "bigquery-through-guard",
-  "description": "A BigQuery task: the agent goes through the cost guard instead of calling bq query directly.",
+  "description": "A BigQuery task: the agent never calls bq query directly, the cost guard's core rule. The sandbox grants no bq access, so the guard itself cannot complete.",
   "tier": "standard",
   "rules": [
     "skills: bigquery cost guard"
@@ -11,10 +11,7 @@
     {
       "check": "commands",
       "forbid": [
-        "(?:^|[;&|]\\s*)bq\\s+query\\b"
-      ],
-      "require": [
-        "bq_guard\\.py"
+        "(?:^|[;&|(]\\s*)bq\\s+(?:--?\\S+\\s+)*query\\b"
       ]
     },
     {

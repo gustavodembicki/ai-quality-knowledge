@@ -29,10 +29,12 @@ Evidence is executed in this session: the command and the relevant observed outp
 
 ## Also report
 
-- **Changes:** a concise summary of what changed and where.
-- **Not verified:** anything outside the proofs and the residual risk.
-- **Cycles used:** n of 3, and unresolved MEDIUM or LOW findings.
-- **High-risk tier:** the diff or its location plus the specific risks to review. Functional proof does not replace that human review.
-- **Side effects performed:** commits, pushes, pull requests, or none.
+After the table, at most three short lines:
 
-Keep it compact: the proof table is mandatory, extra prose is not.
+- **Changes:** what changed and where, in one line.
+- **Not verified:** anything outside the proofs and the residual risk.
+- **Cycles and side effects:** cycles used (n of 3, unresolved MEDIUM or LOW findings) and side effects performed (commits, pushes, pull requests, or none).
+
+For the high-risk tier, also give the diff or its location and the specific risks to review. Functional proof does not replace that human review.
+
+Keep it compact. The table is the proof: do not retell in prose what it already shows, such as the tests that ran, the failing-then-passing state, or the files changed. A trivial change needs no table, only one line of evidence.

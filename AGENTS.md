@@ -10,15 +10,15 @@ Work moves through three phases, scaled by the proportionality table below:
 
 1. **Intake** — investigate, then reach a human-approved contract: intent, verifiable acceptance criteria, and how each criterion will be proven. Load `knowledge/intake.md`.
 2. **Autonomous loop** — implement, verify, and review without human intervention, for at most 3 cycles, with a mandatory return to the human if the contract proves wrong. Load `knowledge/loop.md`.
-3. **Delivery** — return the result with executed proof for every acceptance criterion. Load `knowledge/delivery.md`.
+3. **Delivery** — start with the status, then a table `| # | Criterion | Proof | Evidence | Result |` with evidence executed in this session for every acceptance criterion, then at most three short lines. Load `knowledge/delivery.md` only for high-risk or user-visible changes, or a pull request.
 
-For standard or high-risk work, your first reply is the contract: no file edits until the human approves it. Load each module only when you reach its phase.
+For standard or high-risk work, your first reply is the contract: no file edits until the human approves it. Load each module only when you reach its phase. Keep turns few: issue independent reads and commands together, and do not rerun a check that already passed on unchanged code.
 
 ## Proportionality
 
 | Tier | Examples | Process |
 |---|---|---|
-| Trivial | Question, typo, one obvious and local change | No contract or loop. Act, then show in one line the evidence that it works. |
+| Trivial | Question, typo, one obvious and local change that fixes no failing test or bug | No contract or loop. Act, then show in one line the evidence that it works. |
 | Standard | Feature, bug fix, refactor, configuration change | Full process; the human approves the contract. |
 | High risk | Data migration or deletion, security or authorization, irreversible or external effects, breaking public contracts | Full process; delivery also includes the diff and specific risks for human review. |
 

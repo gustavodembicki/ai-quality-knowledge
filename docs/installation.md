@@ -49,12 +49,14 @@ On Windows, download and run it: `irm <url> -OutFile install.py; py install.py` 
 | `--project DIR` | Project for project scope (default: current directory). |
 | `--yes` | Apply without asking. |
 | `--dry-run` | Show the preview and write nothing. |
+| `--verbose` | List every file in the preview instead of one row per directory. |
 | `--force` | Adopt an existing unmanaged payload or skill directory; never offered by the wizard. |
 | `--hooks` / `--no-hooks` | Claude Code only, opt-in: install or remove the enforcement hooks ([below](#opt-in-claude-code-hooks)). Default: the previous choice, otherwise off. |
 
 How it behaves:
 
 - **Wizard.** Lists every supported tool and preselects those detected on the computer: a tool counts as detected when its configuration directory exists or its command is on `PATH`. A tool installed but never run may not be detected; type it in.
+- **Output.** Four numbered steps: Download, Tools, Preview, Apply and check. The preview shows each tool's own file on its own row, collapses the shared payload and each skills directory into one row with a file count, and ends with a total per action (create, update, remove, backup, keep). Paths under your home directory are shown as `~`. Colors appear only on an interactive terminal and never with `NO_COLOR` set or `TERM=dumb`; a console that cannot show Unicode gets ASCII symbols. Errors go to stderr.
 - **Confirmation.** Nothing is written before the preview is shown and confirmed. Without a terminal and without `--yes`, it shows the preview and exits with an error.
 - **Update.** After a successful check it records the version, tools, and scope in `install.json` inside the shared payload. Running it again reuses those choices and updates to the release it belongs to.
 - **Network.** It honors `HTTPS_PROXY`. On macOS with Python from python.org, a certificate error is fixed by running `Install Certificates.command`; behind a corporate proxy, set `SSL_CERT_FILE`. It never disables certificate verification.

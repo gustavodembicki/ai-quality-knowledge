@@ -19,6 +19,7 @@ LICENSE_NAME = "LICENSE"
 PAYLOAD_NAME = "ai-quality-knowledge"
 SHARED_HOME_VARIABLE = "AI_QUALITY_KNOWLEDGE_HOME"
 SKILLS_MANIFEST_NAME = ".ai-quality-knowledge.json"
+INSTALL_RECORD_NAME = "install.json"
 USER_OWNED_SKILL_FILES = frozenset({"config.json"})
 IGNORED_SKILL_SUFFIXES = frozenset({".pyc", ".pyo"})
 ROUTE_PATTERN = re.compile(r"knowledge/([a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*\.md)")
@@ -730,6 +731,177 @@ def check_knowledge(
             if error not in errors:
                 errors.append(error)
     return errors
+
+
+def strip_managed_block(content):
+    """Return content without the managed block and the blank lines that joined it."""
+    bounds = split_managed_block(content)
+    if bounds is None:
+        return content
+    begin, end = bounds
+    before = content[:begin].rstrip("\n")
+    after = content[end:].lstrip("\n")
+    joined = f"{before}\n\n{after}" if before and after else before + after
+    return joined.rstrip("\n") + "\n" if joined.strip() else ""
+
+
+def plan_managed_removals(directory, recorded, changes, dry_run, *, hash_file):
+    """Remove recorded files that are unchanged; report changed ones as kept. Return kept keys."""
+    kept = {}
+    resolved = directory.resolve()
+    for key, recorded_hash in sorted(recorded.items()):
+        if not isinstance(key, str):
+            continue
+        path = directory / key
+        if not path.resolve().is_relative_to(resolved) or not path.is_file():
+            continue
+        if hash_file(path) == recorded_hash:
+            remove_file(path, changes, dry_run)
+        else:
+            changes.append(Change("keep", path))
+            kept[key] = recorded_hash
+    return kept
+
+
+def write_or_remove_manifest(manifest_path, kept, changes, dry_run):
+    if kept:
+        manifest = {"schema_version": MANIFEST_VERSION, "files": kept}
+        plan_write(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n", changes, dry_run)
+    else:
+        remove_file(manifest_path, changes, dry_run)
+
+
+def prune_empty_directories(paths, stop, extra=()):
+    """Remove directories left empty by the removal, up to (never including) the stop directories.
+
+    ``extra`` directories (payloads, skill roots) are tried even outside the stop directories.
+    """
+    extra = {Path(directory) for directory in extra}
+    candidates = set(extra)
+    for path in paths:
+        for parent in Path(path).parents:
+            if parent in stop or not any(parent.is_relative_to(base) for base in (*stop, *extra)):
+                break
+            candidates.add(parent)
+    for directory in sorted(candidates, key=lambda path: len(path.parts), reverse=True):
+        if directory.is_dir() and not any(directory.iterdir()):
+            directory.rmdir()
+
+
+def remove_knowledge(tools, scope, *, home, project, environment=None, targets=(), dry_run=False):
+    """Undo an installation using only what it recorded: markers and manifests.
+
+    Pass every tool: the payload and skills are shared, so removing them for a subset
+    would leave the other tools' instruction files pointing at nothing.
+
+    Removes the managed block from instruction files (the file only when nothing else is
+    left), unchanged payload and skill files listed in their manifests, the install record,
+    and the managed Claude Code hooks. Changed files are kept and reported as ``keep``;
+    backups and anything unmanaged are never touched. Malformed markers or an unreadable
+    settings file stop the removal before anything is written.
+    """
+    if not dry_run:
+        remove_knowledge(tools, scope, home=home, project=project, environment=environment,
+                         targets=targets, dry_run=True)
+    home = Path(home).expanduser().absolute()
+    project = Path(project).expanduser().absolute()
+    environment = os.environ if environment is None else environment
+    tools = normalize_tools(tools, allow_empty=bool(targets))
+    resolved_targets = resolve_targets(
+        tools, scope, home=home, project=project, environment=environment, targets=targets
+    )
+    changes = []
+
+    for target in resolved_targets:
+        path = target.instruction_file
+        content = current_text(path) if path is not None else None
+        if content is None:
+            continue
+        try:
+            stripped = strip_managed_block(content)
+        except MigrationError as error:
+            raise MigrationError(f"{path}: {error}") from error
+        if stripped == content:
+            continue
+        if stripped:
+            plan_write(path, stripped, changes, dry_run)
+        else:
+            remove_file(path, changes, dry_run)
+
+    payloads = []
+    for target in resolved_targets:
+        for directory in (target.payload_directory, target.legacy_payload_directory):
+            if directory is not None and directory not in payloads:
+                payloads.append(directory)
+
+    if "claude" in tools:
+        module = hooks_module()
+        for payload in sorted({t.payload_directory for t in resolved_targets if "claude" in t.tools}):
+            try:
+                module.remove_hooks(
+                    scope, home=home, project=project, payload_directory=payload, dry_run=dry_run,
+                    change=lambda action, path: changes.append(Change(action, path)),
+                )
+            except module.HookError as error:
+                raise MigrationError(str(error)) from error
+
+    for payload in payloads:
+        manifest_path = payload / MANIFEST_NAME
+        if not manifest_path.is_file():
+            continue
+        kept = plan_managed_removals(
+            payload, previous_managed_files(manifest_path), changes, dry_run,
+            hash_file=lambda path: sha256(path.read_text(encoding="utf-8")),
+        )
+        write_or_remove_manifest(manifest_path, kept, changes, dry_run)
+        record = payload / INSTALL_RECORD_NAME
+        if record.is_file():
+            remove_file(record, changes, dry_run)
+
+    skill_roots = resolve_skill_roots(tools, scope, home=home, project=project, targets=targets)
+    for root in skill_roots:
+        manifest_path = root / SKILLS_MANIFEST_NAME
+        if not manifest_path.is_file():
+            continue
+        kept = plan_managed_removals(root, skill_manifest(root), changes, dry_run, hash_file=file_hash)
+        write_or_remove_manifest(manifest_path, kept, changes, dry_run)
+
+    if not dry_run:
+        removed = [change.path for change in changes if change.action == "remove"]
+        touched = [
+            directory for directory in (*payloads, *skill_roots)
+            if any(path.is_relative_to(directory) for path in removed)
+        ]
+        prune_empty_directories(removed, {home if scope == "user" else project}, extra=touched)
+    return changes
+
+
+def installation_backups(tools, scope, *, home, project, environment=None, targets=()):
+    """Backups made before the first change; an uninstall keeps them for the user to restore."""
+    home = Path(home).expanduser().absolute()
+    project = Path(project).expanduser().absolute()
+    originals = [
+        target.instruction_file
+        for target in resolve_targets(
+            normalize_tools(tools, allow_empty=bool(targets)), scope, home=home, project=project,
+            environment=os.environ if environment is None else environment, targets=targets,
+        )
+        if target.instruction_file is not None
+    ]
+    originals.append((home if scope == "user" else project) / ".claude" / "settings.json")
+    backups = (path.with_name(f"{path.name}.{PAYLOAD_NAME}.bak") for path in originals)
+    return sorted({path for path in backups if path.is_file()})
+
+
+def uninstall_leftovers(tools, scope, *, home, project, environment=None, targets=()):
+    """What a removal would still change: empty after a complete uninstall."""
+    return [
+        f"Still installed: {change.path}"
+        for change in remove_knowledge(
+            tools, scope, home=home, project=project, environment=environment, targets=targets, dry_run=True
+        )
+        if change.action != "keep"
+    ]
 
 
 def add_selection_arguments(parser, verb):

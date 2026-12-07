@@ -273,6 +273,51 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("Installation failed: boom", stderr.getvalue())
         self.assertNotIn("boom", stdout.getvalue())
 
+    def test_uninstall_removes_everything_it_installed(self):
+        self.assertEqual(self.run_installer("--tool", "codex,claude", "--hooks", "--yes"), 0)
+        self.output.clear()
+        self.assertEqual(self.run_installer("--uninstall", "--yes"), 0)
+        steps = [line for line in self.output if line.startswith("[")]
+        self.assertEqual(steps, ["[1/4] Download", "[2/4] Tools", "[3/4] Preview", "[4/4] Remove and check"])
+        self.assertIn("  Tools      all", self.output)
+        self.assertIn("  ✓ Nothing left to remove", self.output)
+        self.assertIn("Done. AI Quality Knowledge was removed.", self.output)
+        self.assertEqual({path for path, content in tree(self.home).items() if content is not None}, set())
+
+    def test_uninstall_keeps_changed_files_and_names_backups(self):
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "AGENTS.md").write_text("my rules\n", encoding="utf-8")
+        self.assertEqual(self.run_installer("--tool", "codex", "--yes"), 0)
+        loop = self.home / ".ai-quality-knowledge" / "knowledge" / "loop.md"
+        loop.write_text("edited\n", encoding="utf-8")
+        self.output.clear()
+        self.assertEqual(self.run_installer("--uninstall", "--yes"), 0)
+        sep = os.sep
+        self.assertIn(f"  Kept       ~{sep}.ai-quality-knowledge{sep}knowledge{sep}loop.md (you changed it)", self.output)
+        self.assertIn(f"  Backup     ~{sep}.codex{sep}AGENTS.md.ai-quality-knowledge.bak", self.output)
+        self.assertEqual((self.home / ".codex" / "AGENTS.md").read_text(encoding="utf-8"), "my rules\n")
+        self.assertEqual(loop.read_text(encoding="utf-8"), "edited\n")
+
+    def test_uninstall_dry_run_and_decline_write_nothing(self):
+        self.assertEqual(self.run_installer("--tool", "codex", "--yes"), 0)
+        before = tree(self.home)
+        self.assertEqual(self.run_installer("--uninstall", "--dry-run"), 0)
+        self.assertIn("  Dry run: nothing was removed.", self.output)
+        self.assertEqual(self.run_installer("--uninstall", terminal=FakeTerminal("n")), 1)
+        self.assertIn("  Cancelled: nothing was removed.", self.output)
+        self.assertEqual(tree(self.home), before)
+
+    def test_uninstall_with_nothing_installed(self):
+        self.assertEqual(self.run_installer("--uninstall", "--yes"), 0)
+        self.assertIn("  ✓ Nothing to uninstall.", self.output)
+        self.assertEqual(tree(self.home), {})
+
+    def test_uninstall_refuses_install_only_flags(self):
+        installer = self.installer()
+        for flag in ("--hooks", "--no-hooks", "--force", "--tool=codex"):
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
+                installer.parse_arguments(["--uninstall", flag])
+
     def test_opt_in_hooks_are_installed_recorded_kept_and_removed(self):
         settings_file = self.home / ".claude" / "settings.json"
 

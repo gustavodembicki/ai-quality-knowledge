@@ -50,6 +50,7 @@ TOOL_EXECUTABLES = {
 }
 LOOPBACK_HOSTS = {"localhost"}
 STEPS = ("Download", "Tools", "Preview", "Apply and check")
+UNINSTALL_STEPS = ("Download", "Tools", "Preview", "Remove and check")
 ACTION_ORDER = ("create", "update", "remove", "backup", "keep")
 LABEL_WIDTH = 10
 
@@ -116,9 +117,10 @@ def detect_style(stream, environment, platform=None):
 class Report:
     """Formats the installer's output as numbered steps with aligned fields."""
 
-    def __init__(self, out, style):
+    def __init__(self, out, style, steps=STEPS):
         self.out = out
         self.style = style
+        self.steps = steps
 
     def header(self, title):
         self.out(self.style.bold(title))
@@ -126,7 +128,7 @@ class Report:
 
     def step(self, name):
         self.out("")
-        self.out(self.style.bold(f"[{STEPS.index(name) + 1}/{len(STEPS)}] {name}"))
+        self.out(self.style.bold(f"[{self.steps.index(name) + 1}/{len(self.steps)}] {name}"))
 
     def field(self, label, value):
         self.out(f"  {self.style.dim(label.ljust(LABEL_WIDTH))} {value}")
@@ -477,9 +479,21 @@ def parse_arguments(argv=None):
         "(default: the previous choice, otherwise off).",
     )
     hooks.add_argument("--no-hooks", dest="hooks", action="store_const", const=False, help="Remove the opt-in hooks.")
+    parser.add_argument(
+        "--uninstall",
+        action="store_true",
+        help="Remove what was installed for every tool: managed blocks, unchanged files, and the opt-in hooks. "
+        "Files you changed and backups are kept.",
+    )
     parser.add_argument("--archive-url", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, default=None, help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    arguments = parser.parse_args(argv)
+    if arguments.uninstall and (arguments.hooks is not None or arguments.force or arguments.tool):
+        parser.error(
+            "--uninstall removes every tool's installation (the payload is shared) and cannot be combined "
+            "with --tool, --hooks, --no-hooks, or --force"
+        )
+    return arguments
 
 
 def run(arguments, *, environment, terminal, out, fetch=download, style=None):
@@ -488,7 +502,7 @@ def run(arguments, *, environment, terminal, out, fetch=download, style=None):
             "This installer is not a release build. Use "
             f"https://github.com/{REPOSITORY}/releases/latest/download/install.py"
         )
-    report = Report(out, style or Style())
+    report = Report(out, style or Style(), UNINSTALL_STEPS if arguments.uninstall else STEPS)
     home = (arguments.home or Path.home()).expanduser().absolute()
     project = (arguments.project or Path.cwd()).expanduser().absolute()
     url = arguments.archive_url or archive_url(VERSION)
@@ -503,6 +517,8 @@ def run(arguments, *, environment, terminal, out, fetch=download, style=None):
     with tempfile.TemporaryDirectory(prefix=f"{PACKAGE_NAME}-") as temporary:
         source_root = extract_archive(data, temporary, VERSION)
         core = load_core(source_root)
+        if arguments.uninstall:
+            return run_uninstall(core, arguments, report, terminal, home, project, environment)
         payload = payload_directory(core, arguments.scope, home, project, environment)
         record_path = payload / RECORD_NAME
         record = read_record(record_path)
@@ -579,6 +595,58 @@ def run(arguments, *, environment, terminal, out, fetch=download, style=None):
         out(report.style.bold(f"Done. AI Quality Knowledge {VERSION} is installed."))
         out("Next: restart your agent CLI (or reload its context) to load it.")
         return 0
+
+
+def run_uninstall(core, arguments, report, terminal, home, project, environment):
+    report.step("Tools")
+    tools = core.SELECTABLE_TOOLS
+    report.field("Tools", "all")
+    report.field("Scope", arguments.scope)
+    if arguments.scope == "project":
+        report.field("Project", str(project))
+    options = dict(home=home, project=project, environment=environment)
+
+    changes = core.remove_knowledge(tools, arguments.scope, dry_run=True, **options)
+    report.step("Preview")
+    if not changes:
+        report.ok("Nothing to uninstall.")
+        return 0
+    groups = {payload_directory(core, arguments.scope, home, project, environment): False}
+    for root in core.resolve_skill_roots(tools, arguments.scope, home=home, project=project):
+        groups[root] = True
+    show_preview(report, changes, groups, home, arguments.verbose)
+    if arguments.dry_run:
+        report.line(report.style.yellow("Dry run: nothing was removed."))
+        return 0
+    if any(change.action != "keep" for change in changes) and not arguments.yes:
+        if terminal is None:
+            report.fail("Nothing was removed: no terminal to confirm in. Rerun with --yes to remove.")
+            return 1
+        if not terminal.confirm(report.prompt("Remove these files?")):
+            report.line(report.style.yellow("Cancelled: nothing was removed."))
+            return 1
+
+    report.step("Remove and check")
+    applied = [
+        change for change in core.remove_knowledge(tools, arguments.scope, **options) if change.action != "keep"
+    ]
+    report.ok(f"Applied {len(applied)} change{'' if len(applied) == 1 else 's'}")
+    leftovers = core.uninstall_leftovers(tools, arguments.scope, **options)
+    if leftovers:
+        report.fail("Check failed")
+        for leftover in leftovers:
+            report.line(f"  - {leftover}")
+        return 1
+    report.ok("Nothing left to remove")
+    for change in changes:
+        if change.action == "keep":
+            report.field("Kept", f"{display_path(change.path, home)} (you changed it)")
+    for backup in core.installation_backups(tools, arguments.scope, **options):
+        report.field("Backup", display_path(backup, home))
+    report.out("")
+    report.out(report.style.bold("Done. AI Quality Knowledge was removed."))
+    report.out("Next: restart your agent CLI (or reload its context) to unload it.")
+    return 0
 
 
 def main(argv=None, *, environment=None, terminal=None, fetch=download):

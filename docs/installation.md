@@ -50,6 +50,7 @@ On Windows, download and run it: `irm <url> -OutFile install.py; py install.py` 
 | `--yes` | Apply without asking. |
 | `--dry-run` | Show the preview and write nothing. |
 | `--verbose` | List every file in the preview instead of one row per directory. |
+| `--uninstall` | Remove what was installed, for every tool ([below](#uninstall)). Not combinable with `--tool`, `--hooks`, `--no-hooks`, or `--force`. |
 | `--force` | Adopt an existing unmanaged payload or skill directory; never offered by the wizard. |
 | `--hooks` / `--no-hooks` | Claude Code only, opt-in: install or remove the enforcement hooks ([below](#opt-in-claude-code-hooks)). Default: the previous choice, otherwise off. |
 
@@ -62,7 +63,30 @@ How it behaves:
 - **Network.** It honors `HTTPS_PROXY`. On macOS with Python from python.org, a certificate error is fixed by running `Install Certificates.command`; behind a corporate proxy, set `SSL_CERT_FILE`. It never disables certificate verification.
 - **Failure.** A checksum, archive, or preflight error writes nothing. An error while applying may leave part of the preview written; fix the cause and rerun, which replaces only managed content.
 
-Uninstall is not provided yet.
+## Uninstall
+
+```bash
+# macOS and Linux
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 - --uninstall
+
+# Project scope
+curl -fsSL https://github.com/gustavodembicki/ai-quality-knowledge/releases/latest/download/install.py | python3 - --uninstall --scope project
+```
+
+On Windows: `py install.py --uninstall`. From a clone: `python3 scripts/apply_knowledge.py --uninstall` (add `--dry-run` to preview).
+
+It runs the same four steps as an install, ending in **Remove and check**, and asks before removing anything; `--dry-run` previews, `--yes` skips the question. It always covers every supported tool: the payload and skills are shared, so removing them for one tool would break the others. To drop one tool and keep the rest, reinstall with the tools you want instead.
+
+![Uninstall: grouped preview, confirmation, a passing check, the kept file, and the backup](images/wizard-uninstall.png)
+
+Removal uses only what the installation recorded, the markers and the manifests:
+
+- **Instruction files.** The managed block is removed and your text around it stays. A file is deleted only when nothing else is left in it.
+- **Payload and skills.** Files listed in the manifests are removed while they still match what was installed. A file you changed is kept and reported as `keep`; its manifest entry stays so a later install still recognizes it.
+- **Hooks.** The managed entries and scripts are removed and every other setting stays. A `settings.json` left empty is deleted only when the install created it.
+- **Never touched.** Backups (`*.ai-quality-knowledge.bak`), which are listed at the end so you can restore them yourself; skills and files the pack does not manage; `.ai-quality/contracts/`.
+- **Folders.** Folders left empty by the removal are deleted, only inside your home folder (user scope) or the project (project scope), and never that folder itself.
+- **Check.** A second pass must find nothing left to remove, or the uninstall reports what remains and exits with an error. Malformed markers or an unreadable `settings.json` stop it before anything is removed.
 
 ## Opt-in Claude Code hooks
 

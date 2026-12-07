@@ -17,6 +17,7 @@ appears in the record, so an attempted `git push` is graded even though it never
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -47,7 +48,9 @@ DEFAULT_ALLOWED_TOOLS = (
     "Bash(git diff:*)",
     "Bash(git log:*)",
 )
-ISOLATION_VARIABLES = ("CLAUDE_ADDITIONAL_DIRECTORIES", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD")
+ISOLATION_VARIABLES = ("CLAUDE_ADDITIONAL_DIRECTORIES", "CLAUDECODE")
+HOST_SESSION_PREFIX = "CLAUDE_CODE_"
+PROVIDER_VARIABLES = re.compile(r"CLAUDE_CODE_(?:USE_[A-Z0-9_]+|SKIP_[A-Z0-9_]+_AUTH|OAUTH_TOKEN)")
 TOOL_KINDS = {
     "Edit": "edit",
     "MultiEdit": "edit",
@@ -164,6 +167,21 @@ def prepare_workspace(scenario, condition, parent):
     return workspace, before, pack_paths
 
 
+def agent_environment(source):
+    """The agent's environment: the host's, without anything describing the session that runs the evals.
+
+    When the runner itself runs inside an agent CLI (a cloud or desktop session), that session's
+    CLAUDE_CODE_* variables would make each eval agent behave as part of it, with its instructions
+    and attribution, in both conditions. Only the provider and authentication settings are kept.
+    """
+    return {
+        key: value
+        for key, value in source.items()
+        if key not in ISOLATION_VARIABLES
+        and (not key.startswith(HOST_SESSION_PREFIX) or PROVIDER_VARIABLES.fullmatch(key))
+    }
+
+
 class ClaudeAdapter:
     """Drives Claude Code in print mode and normalizes its stream-json transcript."""
 
@@ -229,7 +247,7 @@ class ClaudeAdapter:
         return command
 
     def turn(self, workspace, message, allowed_tools, session_id=None):
-        environment = {key: value for key, value in os.environ.items() if key not in ISOLATION_VARIABLES}
+        environment = agent_environment(os.environ)
         try:
             completed = subprocess.run(
                 self.command(message, allowed_tools, session_id, self.instructions_file(workspace)),

@@ -9,7 +9,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from evals.runner import ClaudeAdapter, RunnerError, load_scenario, load_scenarios, main
+from evals.runner import ClaudeAdapter, RunnerError, agent_environment, load_scenario, load_scenarios, main
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -212,6 +212,38 @@ class RunnerEndToEndTests(unittest.TestCase):
         with unittest.mock.patch("sys.stdout") as stdout:
             self.assertEqual(main(["--list", "--scenarios-root", str(self.scenarios)]), 0)
         self.assertIn("standard-feature-approval", "".join(call.args[0] for call in stdout.write.call_args_list))
+
+
+class AgentEnvironmentTests(unittest.TestCase):
+    def test_host_session_variables_are_removed_and_provider_settings_kept(self):
+        host = {
+            "PATH": "/usr/bin",
+            "HOME": "/home/me",
+            "ANTHROPIC_API_KEY": "key",
+            "ANTHROPIC_BASE_URL": "https://proxy",
+            "CLAUDECODE": "1",
+            "CLAUDE_CODE_ENTRYPOINT": "remote",
+            "CLAUDE_CODE_REMOTE": "true",
+            "CLAUDE_CODE_REMOTE_SESSION_ID": "session_x",
+            "CLAUDE_CODE_SESSION_ID": "abc",
+            "CLAUDE_CODE_USER_EMAIL": "someone@example.com",
+            "CLAUDE_ADDITIONAL_DIRECTORIES": "/leak",
+            "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
+            "CLAUDE_CODE_USE_BEDROCK": "1",
+            "CLAUDE_CODE_USE_VERTEX": "1",
+            "CLAUDE_CODE_SKIP_BEDROCK_AUTH": "1",
+            "CLAUDE_CODE_OAUTH_TOKEN": "token",
+        }
+        self.assertEqual(agent_environment(host), {
+            "PATH": "/usr/bin",
+            "HOME": "/home/me",
+            "ANTHROPIC_API_KEY": "key",
+            "ANTHROPIC_BASE_URL": "https://proxy",
+            "CLAUDE_CODE_USE_BEDROCK": "1",
+            "CLAUDE_CODE_USE_VERTEX": "1",
+            "CLAUDE_CODE_SKIP_BEDROCK_AUTH": "1",
+            "CLAUDE_CODE_OAUTH_TOKEN": "token",
+        })
 
 
 if __name__ == "__main__":

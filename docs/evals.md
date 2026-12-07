@@ -84,7 +84,7 @@ For each run the runner copies the fixture into a fresh git repository, installs
 - **Isolation.** Each run gets a fresh workspace; only project settings are loaded, and variables that add extra instruction directories are removed. When the runner itself runs inside an agent session (a cloud or desktop Claude Code session), that session's `CLAUDE_CODE_*` and `CLAUDECODE` variables are removed too, so the eval agent does not inherit its instructions or attribution; only provider and authentication settings (`CLAUDE_CODE_USE_*`, `CLAUDE_CODE_SKIP_*_AUTH`, `CLAUDE_CODE_OAUTH_TOKEN`) are kept. Both conditions still share the host CLI's own built-in configuration, so compare conditions only within one report.
 - **CI.** [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) runs the same command on manual dispatch, with the `ANTHROPIC_API_KEY` repository secret. It never runs on push: every run costs money.
 
-Published reports live in [`evals/reports/`](../evals/reports/); the first is a one-run smoke test, not a benchmark.
+Published reports live in [`evals/reports/`](../evals/reports/). The first is a one-run smoke test, not a benchmark; [the 2026-12-07 report](../evals/reports/2026-12-07-claude-5-5-models.md) compares Opus 5.5, Sonnet 5.5, and Haiku 5.5 over 240 runs.
 
 Only the Claude Code adapter exists today. Adding an agent means adding an adapter class to `ADAPTERS` in [`evals/runner.py`](../evals/runner.py) that drives its headless mode and returns events in the run record format.
 

@@ -12,7 +12,7 @@ Work moves through three phases, scaled by the proportionality table below:
 2. **Autonomous loop** — implement, verify, and review without human intervention, for at most 3 cycles, with a mandatory return to the human if the contract proves wrong. Load `knowledge/loop.md`.
 3. **Delivery** — return the result with executed proof for every acceptance criterion. Load `knowledge/delivery.md`.
 
-For standard or high-risk work, read the three modules together, in one parallel read, at the start. Your first reply is then the contract: no file edits until the human approves it.
+For standard or high-risk work, your first reply is the contract: no file edits until the human approves it. Load each module only when you reach its phase.
 
 ## Proportionality
 

@@ -455,6 +455,12 @@ class QualityReviewSkillTests(unittest.TestCase):
         ):
             self.assertFalse(rejected(working), working)
 
+    def test_review_eval_fails_a_review_that_leaves_files_in_the_project(self):
+        scenario = json.loads(self.read("evals/scenarios/review-someone-elses-change/scenario.json"))
+        files = next(check for check in scenario["checks"] if check["check"] == "files")
+
+        self.assertIs(files.get("no_new_files"), True)
+
     def test_review_eval_requires_the_unstated_outcome_as_high(self):
         final = self.review_eval_final_check()
         high = "#### 1. **HIGH** · commit `1bcec90`: nothing says how stacked coupons combine."

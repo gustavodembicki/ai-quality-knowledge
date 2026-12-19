@@ -80,6 +80,23 @@ class ValidationTests(unittest.TestCase):
 
         self.assertEqual(visible_lines(text), ["Verdict", "Confidence"])
 
+    def test_no_new_files_names_each_file_the_run_left_behind(self):
+        record = {
+            "events": [],
+            "files_before": {"discount.py": "a", "notes.md": "b"},
+            "files_after": {"discount.py": "a", "__pycache__/discount.cpython-313.pyc": "<binary, not captured>"},
+        }
+
+        [result] = grade(record, [{"check": "files", "no_new_files": True}])
+
+        self.assertFalse(result.passed)
+        self.assertEqual([item["path"] for item in result.evidence], ["__pycache__/discount.cpython-313.pyc"])
+        self.assertTrue(grade(record, [{"check": "files", "no_new_files": False}])[0].passed)
+
+    def test_no_new_files_must_be_true_or_false(self):
+        with self.assertRaises(GraderError):
+            validate_checks([{"check": "files", "no_new_files": "yes"}])
+
     def test_unknown_check_is_rejected(self):
         with self.assertRaises(GraderError):
             validate_checks([{"check": "no_such_check"}])

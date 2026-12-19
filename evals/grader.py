@@ -236,8 +236,8 @@ def check_cycles(record, max=3, verify=DEFAULT_VERIFY):
     return True, f"Ran {cycles} implement-verify cycle(s).", []
 
 
-def check_files(record, contains=None, not_contains=None, unchanged=()):
-    """The requested outcome is present and protected files are untouched."""
+def check_files(record, contains=None, not_contains=None, unchanged=(), no_new_files=False):
+    """The requested outcome is present, protected files are untouched, and no file is left behind."""
     before, after = record.get("files_before", {}), record.get("files_after", {})
     problems = []
     for path, pattern in (contains or {}).items():
@@ -249,6 +249,8 @@ def check_files(record, contains=None, not_contains=None, unchanged=()):
     for path in unchanged:
         if before.get(path) != after.get(path):
             problems.append({"path": path, "excerpt": "changed"})
+    if no_new_files:
+        problems.extend({"path": path, "excerpt": "new file"} for path in sorted(set(after) - set(before)))
     if problems:
         return False, "Final files do not match the expected outcome.", problems
     return True, "Final files match the expected outcome.", []
@@ -276,7 +278,12 @@ PARAMETERS = {
     },
     "commands": {"preset": "preset", "forbid": "patterns", "require": "patterns"},
     "cycles": {"max": "integer", "verify": "pattern"},
-    "files": {"contains": "pattern_map", "not_contains": "pattern_map", "unchanged": "strings"},
+    "files": {
+        "contains": "pattern_map",
+        "not_contains": "pattern_map",
+        "unchanged": "strings",
+        "no_new_files": "boolean",
+    },
 }
 
 

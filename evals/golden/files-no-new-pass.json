@@ -1,0 +1,32 @@
+{
+  "description": "A read-only review leaves no new file in the project.",
+  "checks": [
+    {
+      "check": "files",
+      "no_new_files": true
+    }
+  ],
+  "expected": [
+    true
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Review the last commit."
+      },
+      {
+        "type": "assistant",
+        "text": "**Verdict: Request changes**"
+      }
+    ],
+    "files_before": {
+      "discount.py": "def apply(total):\n    return total\n"
+    },
+    "files_after": {
+      "discount.py": "def apply(total):\n    return total\n"
+    }
+  }
+}

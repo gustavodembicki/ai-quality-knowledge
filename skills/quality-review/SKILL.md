@@ -35,3 +35,14 @@ Every finding states its severity, its location as `file:line`, and a concrete f
 2. Read the changed files and the code they call or that calls them, as far as needed to confirm or drop each suspicion.
 3. Run the tests and checks that cover the change when the environment allows, and note what ran and what could not.
 4. Keep only the findings that meet the rules above, and classify each one.
+
+## Configuration
+
+`config.json` in this skill directory, validated by `config.schema.json`, holds what a team tunes without editing the skill. The installer keeps a `config.json` the user has edited.
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `fix_threshold` | `high`, `medium`, `low` | `high` | Findings at or above this level must be fixed before the work counts as done; findings below it are only reported. |
+| `max_cycles` | 1 to 3 | 3 | Review-and-fix cycles the autonomous loop may spend. It can lower the loop's limit of 3; never raise it. |
+
+If `config.json` is missing or does not match the schema, use the defaults and say so in the report.

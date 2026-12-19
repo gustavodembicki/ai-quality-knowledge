@@ -1,7 +1,8 @@
+import json
 import unittest
 from pathlib import Path
 
-from scripts.validate_knowledge import parse_frontmatter
+from scripts.validate_knowledge import parse_frontmatter, schema_errors
 
 
 class QualityReviewSkillTests(unittest.TestCase):
@@ -55,6 +56,41 @@ class QualityReviewSkillTests(unittest.TestCase):
             text = self.read(path)
             self.assertFalse("ships no skills" in text, path)
             self.assertIn("quality-review", text, path)
+
+    def config_errors(self, **overrides):
+        schema = json.loads((self.skill_directory / "config.schema.json").read_text(encoding="utf-8"))
+        config = json.loads((self.skill_directory / "config.json").read_text(encoding="utf-8"))
+        config.update(overrides)
+        return schema_errors(config, schema, "config")
+
+    def test_default_config_fixes_only_high_within_three_cycles(self):
+        config = json.loads((self.skill_directory / "config.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(config, {"fix_threshold": "high", "max_cycles": 3})
+        self.assertEqual(self.config_errors(), [])
+
+    def test_config_accepts_every_level_and_fewer_cycles(self):
+        for level in ("high", "medium", "low"):
+            self.assertEqual(self.config_errors(fix_threshold=level), [], level)
+        for cycles in (1, 2, 3):
+            self.assertEqual(self.config_errors(max_cycles=cycles), [], cycles)
+
+    def test_config_rejects_unknown_levels_and_more_than_three_cycles(self):
+        self.assertTrue(self.config_errors(fix_threshold="blocker"))
+        self.assertTrue(self.config_errors(fix_threshold="HIGH"))
+        self.assertTrue(self.config_errors(max_cycles=4))
+        self.assertTrue(self.config_errors(max_cycles=0))
+        self.assertTrue(self.config_errors(max_fixes=10))
+
+    def test_skill_documents_the_threshold_and_cycle_cap(self):
+        configuration = self.section(self.skill(), "## Configuration")
+
+        self.assertIn("`fix_threshold`", configuration)
+        self.assertIn("`max_cycles`", configuration)
+        self.assertIn("at or above", configuration)
+        self.assertIn("only reported", configuration)
+        self.assertIn("never raise it", configuration)
+        self.assertIn("use the defaults and say so", configuration)
 
 
 if __name__ == "__main__":

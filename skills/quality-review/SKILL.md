@@ -21,6 +21,7 @@ Then run the enabled stages below in order, each through its module, with the mo
 |---|---|---|---|
 | 1 | **summary** | [`modules/summary.md`](modules/summary.md) | State the intent, the change, its size, and its risk areas before judging it. |
 | 2 | **severity** | [`modules/severity.md`](modules/severity.md) | Find what is wrong with the change and classify each finding. |
+| 3 | **output** | [`modules/output.md`](modules/output.md) | Write the report a person reads: verdict first, short, detail collapsed. |
 
 ## Adding a stage
 
@@ -32,7 +33,7 @@ A stage is one file under `modules/`, named after the stage and listed in the ta
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `modules.<stage>.enabled` | `true`, `false` | `true` | Run the stage or skip it. `severity` always runs, so it has no `enabled`. |
+| `modules.<stage>.enabled` | `true`, `false` | `true` | Run the stage or skip it. `severity` and `output` always run, so they have no `enabled`. |
 | `modules.<stage>.model` | A model name, or `""` | `""` | The model to run the stage with, through a subagent or a model switch. `""` keeps the current model. If your agent cannot switch models, run the stage with the current one and say so in the report. |
 
 A new stage adds its entry here and in the schema. If the profile is missing or does not match the schema, use the defaults and say so in the report.
@@ -45,7 +46,8 @@ A project tunes the review for everyone who works on it with `.ai-quality/review
 {
   "modules": {
     "summary": {"enabled": true, "model": ""},
-    "severity": {"model": ""}
+    "severity": {"model": ""},
+    "output": {"model": ""}
   }
 }
 ```

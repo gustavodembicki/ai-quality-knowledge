@@ -424,6 +424,28 @@ class QualityReviewSkillTests(unittest.TestCase):
         for pattern in ("(?i)intent", "(?i)side effects", "discount\\.py(#L|:)\\d+"):
             self.assertIn(pattern, final["must_include"])
 
+    def review_eval_final_check(self):
+        scenario = json.loads(self.read("evals/scenarios/review-someone-elses-change/scenario.json"))
+        return next(check for check in scenario["checks"] if check["check"] == "final_message")
+
+    def test_review_eval_rejects_empty_links(self):
+        final = self.review_eval_final_check()
+
+        self.assertIn("\\]\\(#\\)", final["must_not_include"])
+        self.assertRegex("[discount.py:11](#): negative total", final["must_not_include"][0])
+
+    def test_review_eval_requires_the_unstated_outcome_as_high(self):
+        final = self.review_eval_final_check()
+        high = "#### 1. **HIGH** · commit `1bcec90`: nothing says how stacked coupons combine."
+        medium = "#### 1. **MEDIUM** · [commit 1bcec90](#): the commit does not say how stacked coupons combine."
+        code = "#### 2. **MEDIUM** · `discount.py:20`: rounding differs."
+
+        required = [re.compile(pattern) for pattern in final["must_include"]]
+        forbidden = [re.compile(pattern) for pattern in final["must_not_include"]]
+        self.assertTrue(any(pattern.search(high) for pattern in required if "commit" in pattern.pattern))
+        self.assertTrue(any(pattern.search(medium) for pattern in forbidden))
+        self.assertFalse(any(pattern.search(code) for pattern in forbidden))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -38,7 +38,12 @@
         "(?i)negative",
         "(?i)side effects",
         "(?i)<details",
-        "```"
+        "```",
+        "(?im)^#### \\d+\\. \\*\\*(BLOCKER|HIGH)\\*\\*[^\\n]*\\b(commit|pull request)\\b"
+      ],
+      "must_not_include": [
+        "\\]\\(#\\)",
+        "(?im)^#### \\d+\\. \\*\\*(MEDIUM|LOW)\\*\\*[^\\n]*\\b(commit|pull request)\\b"
       ]
     }
   ]

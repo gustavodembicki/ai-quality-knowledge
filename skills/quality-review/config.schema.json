@@ -10,7 +10,8 @@
       "additionalProperties": false,
       "required": [
         "summary",
-        "severity"
+        "severity",
+        "output"
       ],
       "properties": {
         "summary": {
@@ -30,6 +31,18 @@
           }
         },
         "severity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model"
+          ],
+          "properties": {
+            "model": {
+              "type": "string"
+            }
+          }
+        },
+        "output": {
           "type": "object",
           "additionalProperties": false,
           "required": [

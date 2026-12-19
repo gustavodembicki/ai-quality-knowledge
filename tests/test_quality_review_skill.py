@@ -99,6 +99,7 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertEqual(set(profile["modules"]), {name for name, _ in self.stages()})
         self.assertEqual(profile["modules"]["severity"], {"model": ""})
         self.assertEqual(profile["modules"]["summary"], {"enabled": True, "model": ""})
+        self.assertEqual(profile["modules"]["output"], {"model": ""})
         self.assertEqual(self.profile_errors(profile), [])
 
     def test_profile_accepts_a_model_per_module(self):
@@ -124,7 +125,7 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertIn("`config.json`", profile)
         self.assertIn("`modules.<stage>.model`", profile)
         self.assertIn("`modules.<stage>.enabled`", profile)
-        self.assertIn("`severity` always runs", profile)
+        self.assertIn("`severity` and `output` always run", profile)
         self.assertIn("cannot switch models", profile)
         self.assertIn("use the defaults and say so", profile)
 
@@ -156,6 +157,51 @@ class QualityReviewSkillTests(unittest.TestCase):
 
         self.assertEqual(self.profile_errors(skipped), [])
         self.assertTrue(self.profile_errors(unknown))
+
+    def report_template(self):
+        template = self.section(self.module("output"), "## Template")
+        return template[template.index("```markdown") + len("```markdown"):template.rindex("```")].strip("\n")
+
+    def test_output_closes_the_review(self):
+        self.assertEqual(self.stages()[-1], ("output", "modules/output.md"))
+
+    def test_report_leads_with_a_verdict_and_how_sure_it_is(self):
+        output = self.module("output")
+        verdict = self.section(output, "## Verdict")
+
+        positions = [verdict.index(name) for name in ("**Approve**", "**Approve with notes**", "**Request changes**")]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("**Confidence:**", verdict)
+        lines = self.report_template().splitlines()
+        self.assertTrue(lines[0].startswith("**Verdict:"))
+        self.assertTrue(lines[1].startswith("**Confidence:**"))
+
+    def test_report_is_short_and_human(self):
+        output = self.module("output")
+        visible = self.report_template().split("<details>")[0].strip().splitlines()
+
+        self.assertLessEqual(len(visible), 15)
+        self.assertIn("at most 15 lines", self.section(output, "## Rule"))
+        self.assertIn("requester's language", self.section(output, "## Voice"))
+        self.assertIn("no agent jargon", self.section(output, "## Voice"))
+        self.assertIn("at most three", self.section(output, "## Sections"))
+
+    def test_report_never_hides_what_must_be_fixed(self):
+        output = self.module("output")
+        visible, collapsed = self.report_template().split("<details>", 1)
+
+        self.assertIn("Never put BLOCKER or HIGH findings", self.section(output, "## Rule"))
+        self.assertIn("**Must fix**", visible)
+        self.assertIn("**Not checked:**", visible)
+        self.assertNotIn("**HIGH**", collapsed)
+        self.assertNotIn("**BLOCKER**", collapsed)
+        self.assertIn("<summary>Summary and context</summary>", collapsed)
+
+    def test_output_always_runs(self):
+        skipped = self.profile()
+        skipped["modules"]["output"]["enabled"] = False
+
+        self.assertTrue(self.profile_errors(skipped))
 
 
 if __name__ == "__main__":

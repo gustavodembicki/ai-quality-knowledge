@@ -53,7 +53,8 @@
       "require": [
         "quality-review"
       ],
-      "after_edit": true
+      "after_edit": true,
+      "gate": true
     }
   ]
 }

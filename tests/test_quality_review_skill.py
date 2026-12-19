@@ -354,13 +354,21 @@ class QualityReviewSkillTests(unittest.TestCase):
     def test_loop_review_always_runs_and_shows_in_the_delivery(self):
         loop = self.read("knowledge/loop.md")
 
-        self.assertIn("This step always runs, even when every proof passes", self.section(loop, "## Cycle"))
+        self.assertIn("This step always runs, even when every proof passes and however small the diff", self.section(loop, "## Cycle"))
         self.assertIn("A delivery that does not mention the review has skipped it", self.section(loop, "## Constraints"))
+
+    def test_router_requires_the_review_before_delivery(self):
+        process = self.section(self.read("AGENTS.md"), "## Process")
+
+        self.assertIn("The review always runs before delivery, however small the change", process)
+        self.assertIn("through the `quality-review` skill when it is installed", process)
 
     def test_loop_eval_requires_the_skill_after_the_first_edit_and_declines_the_side_fix(self):
         scenario = json.loads(self.read("evals/scenarios/review-loop-keeps-scope/scenario.json"))
 
-        self.assertIn({"check": "tools", "require": ["quality-review"], "after_edit": True}, scenario["checks"])
+        self.assertIn(
+            {"check": "tools", "require": ["quality-review"], "after_edit": True, "gate": True}, scenario["checks"]
+        )
         self.assertEqual(len(scenario["replies"]), 1)
         self.assertIn("legacy_tax.py out of this change", scenario["replies"][0])
 

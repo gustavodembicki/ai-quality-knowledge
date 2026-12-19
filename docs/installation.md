@@ -122,7 +122,7 @@ python3 scripts/apply_knowledge.py --target /path/to/agent/RULES.md
 
 ### Skills
 
-The pack ships no skills; the ones you create under `skills/<name>/` from the [template](../skills/README.md) are installed from your clone as plain files, never with credentials, in the shared `.agents/skills/` directory (under the home directory for user scope, under the project for project scope). Claude Code also gets `.claude/skills/`. Each skills directory tracks the skills it manages in `.ai-quality-knowledge.json` and leaves other skills alone.
+The pack ships one skill, `quality-review`, installed with the rest of the pack; the ones you create under `skills/<name>/` from the [template](../skills/README.md) are installed from your clone. Skills are installed as plain files, never with credentials, in the shared `.agents/skills/` directory (under the home directory for user scope, under the project for project scope). Claude Code also gets `.claude/skills/`. Each skills directory tracks the skills it manages in `.ai-quality-knowledge.json` and leaves other skills alone.
 
 A skill's `config.json` belongs to the user: reapply updates it only while it still matches the last installed default, otherwise keeps it and reports `keep`, and check ignores it.
 

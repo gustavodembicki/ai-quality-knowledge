@@ -44,9 +44,9 @@ Every Markdown file under `knowledge/` must be routed by [`AGENTS.md`](../AGENTS
 
 ## Skills
 
-The pack ships no skills. [`templates/example-skill/`](../templates/example-skill/) is the starting point for your own, in the open [Agent Skills](https://agentskills.io/specification) format: a `SKILL.md` (YAML frontmatter with `name` and `description`, then instructions), an optional `scripts/` with a stub guard, and an optional `config.json` validated by `config.schema.json`. [`skills/README.md`](../skills/README.md) explains how to copy it, what makes a skill worth keeping, and how to install it.
+The pack ships one skill, [`quality-review`](../skills/quality-review/SKILL.md), the severity rubric for code review. [`templates/example-skill/`](../templates/example-skill/) is the starting point for your own, in the open [Agent Skills](https://agentskills.io/specification) format: a `SKILL.md` (YAML frontmatter with `name` and `description`, then instructions), an optional `scripts/` with a stub guard, and an optional `config.json` validated by `config.schema.json`. [`skills/README.md`](../skills/README.md) explains how to copy it, what makes a skill worth keeping, and how to install it.
 
-The installer installs every `skills/<name>/` directory it finds; the template under `templates/` is never installed. Contributions improve the template and the installer's skill support, not new skills.
+The installer installs every `skills/<name>/` directory it finds; the template under `templates/` is never installed. Beyond `quality-review`, contributions improve the template and the installer's skill support, not new skills.
 
 ## CI
 

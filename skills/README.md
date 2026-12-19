@@ -1,6 +1,6 @@
 # Your skills
 
-This pack ships no skills. Put your own here, in the open [Agent Skills](https://agentskills.io/specification) format, and the installer delivers them to your agents with the rest of the pack.
+This pack ships one skill, [`quality-review`](quality-review/SKILL.md): a severity rubric (HIGH, MEDIUM, LOW) for reviewing a diff, a branch, or a pull request. Put your own skills here too, in the open [Agent Skills](https://agentskills.io/specification) format, and the installer delivers them to your agents with the rest of the pack.
 
 ## Create a skill
 

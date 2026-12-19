@@ -42,7 +42,7 @@
         "(?im)^#### \\d+\\. \\*\\*(BLOCKER|HIGH)\\*\\*[^\\n]*\\b(commit|pull request)\\b"
       ],
       "must_not_include": [
-        "\\]\\(#\\)",
+        "\\]\\((?!https?://)[^)\\s]*\\)",
         "(?im)^#### \\d+\\. \\*\\*(MEDIUM|LOW)\\*\\*[^\\n]*\\b(commit|pull request)\\b"
       ]
     }

@@ -2,6 +2,7 @@
   "modules": {
     "summary": {"enabled": true, "model": ""},
     "severity": {"model": ""},
+    "evidence": {"enabled": true, "model": "", "required_from": "high"},
     "output": {"model": ""}
   }
 }

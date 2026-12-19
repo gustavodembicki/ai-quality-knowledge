@@ -11,6 +11,7 @@
       "required": [
         "summary",
         "severity",
+        "evidence",
         "output"
       ],
       "properties": {
@@ -39,6 +40,32 @@
           "properties": {
             "model": {
               "type": "string"
+            }
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "model",
+            "required_from"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string"
+            },
+            "required_from": {
+              "type": "string",
+              "enum": [
+                "blocker",
+                "high",
+                "medium",
+                "low"
+              ]
             }
           }
         },

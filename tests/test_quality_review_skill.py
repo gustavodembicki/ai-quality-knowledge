@@ -99,6 +99,7 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertEqual(set(profile["modules"]), {name for name, _ in self.stages()})
         self.assertEqual(profile["modules"]["severity"], {"model": ""})
         self.assertEqual(profile["modules"]["summary"], {"enabled": True, "model": ""})
+        self.assertEqual(profile["modules"]["evidence"], {"enabled": True, "model": "", "required_from": "high"})
         self.assertEqual(profile["modules"]["output"], {"model": ""})
         self.assertEqual(self.profile_errors(profile), [])
 
@@ -160,7 +161,7 @@ class QualityReviewSkillTests(unittest.TestCase):
 
     def report_template(self):
         template = self.section(self.module("output"), "## Template")
-        return template[template.index("```markdown") + len("```markdown"):template.rindex("```")].strip("\n")
+        return template[template.index("````markdown") + len("````markdown"):template.rindex("````")].strip("\n")
 
     def test_output_closes_the_review(self):
         self.assertEqual(self.stages()[-1], ("output", "modules/output.md"))
@@ -176,9 +177,15 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertTrue(lines[0].startswith("**Verdict:"))
         self.assertTrue(lines[1].startswith("**Confidence:**"))
 
+    def visible_and_collapsed(self):
+        template = self.report_template()
+        collapsed = re.findall(r"<details>.*?</details>", template, re.DOTALL)
+        visible = re.sub(r"<details>.*?</details>", "", template, flags=re.DOTALL)
+        return visible, collapsed
+
     def test_report_is_short_and_human(self):
         output = self.module("output")
-        visible = self.report_template().split("<details>")[0].strip().splitlines()
+        visible = [line for line in self.visible_and_collapsed()[0].splitlines() if line.strip()]
 
         self.assertLessEqual(len(visible), 15)
         self.assertIn("at most 15 lines", self.section(output, "## Rule"))
@@ -188,20 +195,74 @@ class QualityReviewSkillTests(unittest.TestCase):
 
     def test_report_never_hides_what_must_be_fixed(self):
         output = self.module("output")
-        visible, collapsed = self.report_template().split("<details>", 1)
+        visible, collapsed = self.visible_and_collapsed()
 
         self.assertIn("Never put BLOCKER or HIGH findings", self.section(output, "## Rule"))
         self.assertIn("**Must fix**", visible)
+        self.assertIn("- **HIGH** `", visible)
         self.assertIn("**Not checked:**", visible)
-        self.assertNotIn("**HIGH**", collapsed)
-        self.assertNotIn("**BLOCKER**", collapsed)
-        self.assertIn("<summary>Summary and context</summary>", collapsed)
+        for block in collapsed:
+            self.assertNotIn("- **HIGH**", block)
+            self.assertNotIn("- **BLOCKER**", block)
+        self.assertTrue(any("<summary>Summary and context</summary>" in block for block in collapsed))
 
     def test_output_always_runs(self):
         skipped = self.profile()
         skipped["modules"]["output"]["enabled"] = False
 
         self.assertTrue(self.profile_errors(skipped))
+
+    def test_evidence_runs_after_severity_and_before_output(self):
+        names = [name for name, _ in self.stages()]
+
+        self.assertEqual(names, ["summary", "severity", "evidence", "output"])
+
+    def test_findings_carry_a_reproduction_that_ran(self):
+        evidence = self.module("evidence")
+        rule = self.section(evidence, "## Rule")
+        record = self.section(evidence, "## Record")
+
+        self.assertIn("`required_from`", rule)
+        self.assertIn("ran in this session", rule)
+        for field in ("**How it was found:**", "**Reproduce:**", "**Observed:**", "**Reach:**"):
+            self.assertIn(field, record)
+        for reach in ("common path", "edge case", "extreme edge"):
+            self.assertIn(reach, record)
+        self.assertIn("before and after", record)
+
+    def test_unreproduced_findings_lose_their_level(self):
+        missing = self.section(self.module("evidence"), "## When it does not reproduce")
+
+        self.assertIn("drop the finding", missing)
+        self.assertIn("MEDIUM at most", missing)
+        self.assertIn("Not executed", missing)
+
+    def test_reproductions_never_touch_the_project_or_real_systems(self):
+        build = self.section(self.module("evidence"), "## Build the reproduction")
+
+        self.assertIn("never edit the project", build)
+        self.assertIn("as you found it", build)
+        self.assertIn("credentials", build)
+        self.assertIn("project's own language", build)
+
+    def test_report_attaches_evidence_under_each_finding_it_must_fix(self):
+        template = self.report_template()
+        visible, collapsed = self.visible_and_collapsed()
+        evidence = [block for block in collapsed if "<summary>Evidence" in block]
+
+        self.assertTrue(evidence)
+        self.assertLess(template.index("- **HIGH** `"), template.index("<summary>Evidence"))
+        for field in ("**How it was found:**", "**Reproduce:**", "**Observed:**", "**Reach:**"):
+            self.assertIn(field, evidence[0])
+        self.assertIn("its evidence", self.section(self.module("output"), "## Rule"))
+
+    def test_evidence_threshold_is_a_known_level(self):
+        for level in ("blocker", "high", "medium", "low"):
+            profile = self.profile()
+            profile["modules"]["evidence"]["required_from"] = level
+            self.assertEqual(self.profile_errors(profile), [], level)
+        profile["modules"]["evidence"]["required_from"] = "critical"
+        self.assertTrue(self.profile_errors(profile))
 
 
 if __name__ == "__main__":

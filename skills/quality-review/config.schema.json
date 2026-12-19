@@ -1,9 +1,22 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["fix_threshold", "max_cycles"],
+  "required": ["modules"],
   "properties": {
-    "fix_threshold": {"type": "string", "enum": ["high", "medium", "low"]},
-    "max_cycles": {"type": "integer", "minimum": 1, "maximum": 3}
+    "modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity"],
+      "properties": {
+        "severity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model"],
+          "properties": {
+            "model": {"type": "string"}
+          }
+        }
+      }
+    }
   }
 }

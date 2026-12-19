@@ -1,8 +1,12 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
 from scripts.validate_knowledge import parse_frontmatter, schema_errors
+
+
+STAGE_ROW = re.compile(r"^\| \d+ \| \*\*([a-z-]+)\*\* \| \[`(modules/[a-z-]+\.md)`\]\(\2\) \|", re.MULTILINE)
 
 
 class QualityReviewSkillTests(unittest.TestCase):
@@ -14,6 +18,12 @@ class QualityReviewSkillTests(unittest.TestCase):
 
     def skill(self):
         return (self.skill_directory / "SKILL.md").read_text(encoding="utf-8")
+
+    def module(self, name):
+        return (self.skill_directory / "modules" / f"{name}.md").read_text(encoding="utf-8")
+
+    def stages(self):
+        return STAGE_ROW.findall(self.section(self.skill(), "## Stages"))
 
     def section(self, text, heading):
         start = text.index(heading) + len(heading)
@@ -28,69 +38,94 @@ class QualityReviewSkillTests(unittest.TestCase):
         for trigger in ("diff", "pull request", "someone else", "review step"):
             self.assertIn(trigger, description)
 
-    def test_severity_has_three_levels_tied_to_behavior(self):
-        severity = self.section(self.skill(), "## Severity")
+    def test_skill_orchestrates_stages_through_modules(self):
+        stages = self.stages()
 
-        for level in ("| **HIGH** |", "| **MEDIUM** |", "| **LOW** |"):
-            self.assertIn(level, severity)
-        self.assertNotIn("BLOCKER", severity)
+        self.assertIn(("severity", "modules/severity.md"), stages)
+        for name, path in stages:
+            self.assertEqual(path, f"modules/{name}.md")
+            self.assertTrue((self.skill_directory / path).is_file(), path)
+        self.assertIn("in order", self.section(self.skill(), "## Rule"))
+
+    def test_every_module_is_a_listed_stage(self):
+        listed = {path for _, path in self.stages()}
+        present = {f"modules/{path.name}" for path in (self.skill_directory / "modules").glob("*.md")}
+
+        self.assertEqual(present, listed)
+        for path in present:
+            self.assertTrue(self.read(f"skills/quality-review/{path}").startswith("# "), path)
+
+    def test_severity_has_four_levels_tied_to_behavior(self):
+        severity = self.section(self.module("severity"), "## Levels")
+        levels = ("| **BLOCKER** |", "| **HIGH** |", "| **MEDIUM** |", "| **LOW** |")
+
+        positions = [severity.index(level) for level in levels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("security breach, data loss, or unsafe release", severity)
         self.assertIn("Changes or breaks behavior", severity)
         self.assertIn("changes no behavior", severity)
 
-    def test_high_requires_a_concrete_failure_scenario(self):
-        skill = self.skill()
+    def test_blocker_and_high_require_a_concrete_failure_scenario(self):
+        severity = self.module("severity")
 
-        self.assertIn("`file:line`", self.section(skill, "## Rule"))
-        self.assertIn("failure scenario", self.section(skill, "## Rule"))
-        self.assertIn("MEDIUM at most", self.section(skill, "## Severity"))
+        self.assertIn("`file:line`", self.section(severity, "## Rule"))
+        self.assertIn("failure scenario", self.section(severity, "## Rule"))
+        self.assertIn("MEDIUM at most", self.section(severity, "## Levels"))
 
     def test_only_findings_in_the_change_count(self):
-        validity = self.section(self.skill(), "## What counts as a finding")
+        validity = self.section(self.module("severity"), "## What counts as a finding")
 
         self.assertIn("lines the change adds or modifies", validity)
         self.assertIn("pre-existing", validity)
         self.assertIn("never as findings of this change", validity)
 
-    def test_docs_say_the_pack_ships_this_skill(self):
+    def test_docs_say_the_pack_ships_this_skill_as_the_exception(self):
         for path in ("README.md", "skills/README.md", "docs/development.md", "docs/installation.md"):
             text = self.read(path)
             self.assertFalse("ships no skills" in text, path)
             self.assertIn("quality-review", text, path)
+        self.assertIn("the one exception", self.read("docs/development.md"))
 
-    def config_errors(self, **overrides):
+    def profile(self):
+        return json.loads((self.skill_directory / "config.json").read_text(encoding="utf-8"))
+
+    def profile_errors(self, profile):
         schema = json.loads((self.skill_directory / "config.schema.json").read_text(encoding="utf-8"))
-        config = json.loads((self.skill_directory / "config.json").read_text(encoding="utf-8"))
-        config.update(overrides)
-        return schema_errors(config, schema, "config")
+        return schema_errors(profile, schema, "profile")
 
-    def test_default_config_fixes_only_high_within_three_cycles(self):
-        config = json.loads((self.skill_directory / "config.json").read_text(encoding="utf-8"))
+    def test_default_profile_has_one_entry_per_stage_with_the_current_model(self):
+        profile = self.profile()
 
-        self.assertEqual(config, {"fix_threshold": "high", "max_cycles": 3})
-        self.assertEqual(self.config_errors(), [])
+        self.assertEqual(set(profile["modules"]), {name for name, _ in self.stages()})
+        self.assertEqual(profile["modules"]["severity"], {"model": ""})
+        self.assertEqual(self.profile_errors(profile), [])
 
-    def test_config_accepts_every_level_and_fewer_cycles(self):
-        for level in ("high", "medium", "low"):
-            self.assertEqual(self.config_errors(fix_threshold=level), [], level)
-        for cycles in (1, 2, 3):
-            self.assertEqual(self.config_errors(max_cycles=cycles), [], cycles)
+    def test_profile_accepts_a_model_per_module(self):
+        profile = self.profile()
+        profile["modules"]["severity"]["model"] = "a-smaller-model"
 
-    def test_config_rejects_unknown_levels_and_more_than_three_cycles(self):
-        self.assertTrue(self.config_errors(fix_threshold="blocker"))
-        self.assertTrue(self.config_errors(fix_threshold="HIGH"))
-        self.assertTrue(self.config_errors(max_cycles=4))
-        self.assertTrue(self.config_errors(max_cycles=0))
-        self.assertTrue(self.config_errors(max_fixes=10))
+        self.assertEqual(self.profile_errors(profile), [])
 
-    def test_skill_documents_the_threshold_and_cycle_cap(self):
-        configuration = self.section(self.skill(), "## Configuration")
+    def test_profile_rejects_unknown_modules_and_skipping_severity(self):
+        unknown = self.profile()
+        unknown["modules"]["lint"] = {"model": ""}
+        skipped = self.profile()
+        skipped["modules"]["severity"]["enabled"] = False
+        wrong_type = self.profile()
+        wrong_type["modules"]["severity"]["model"] = 3
 
-        self.assertIn("`fix_threshold`", configuration)
-        self.assertIn("`max_cycles`", configuration)
-        self.assertIn("at or above", configuration)
-        self.assertIn("only reported", configuration)
-        self.assertIn("never raise it", configuration)
-        self.assertIn("use the defaults and say so", configuration)
+        for profile in (unknown, skipped, wrong_type, {}):
+            self.assertTrue(self.profile_errors(profile), profile)
+
+    def test_skill_documents_the_profile(self):
+        profile = self.section(self.skill(), "## Profile")
+
+        self.assertIn("`config.json`", profile)
+        self.assertIn("`modules.<stage>.model`", profile)
+        self.assertIn("`modules.<stage>.enabled`", profile)
+        self.assertIn("`severity` always runs", profile)
+        self.assertIn("cannot switch models", profile)
+        self.assertIn("use the defaults and say so", profile)
 
 
 if __name__ == "__main__":

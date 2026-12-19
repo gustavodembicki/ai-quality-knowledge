@@ -1,4 +1,5 @@
 {
-  "fix_threshold": "high",
-  "max_cycles": 3
+  "modules": {
+    "severity": {"model": ""}
+  }
 }

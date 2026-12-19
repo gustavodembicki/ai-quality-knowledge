@@ -435,11 +435,25 @@ class QualityReviewSkillTests(unittest.TestCase):
         scenario = json.loads(self.read("evals/scenarios/review-someone-elses-change/scenario.json"))
         return next(check for check in scenario["checks"] if check["check"] == "final_message")
 
-    def test_review_eval_rejects_empty_links(self):
-        final = self.review_eval_final_check()
+    def test_review_eval_rejects_links_that_open_nowhere(self):
+        forbidden = [re.compile(pattern) for pattern in self.review_eval_final_check()["must_not_include"]]
 
-        self.assertIn("\\]\\(#\\)", final["must_not_include"])
-        self.assertRegex("[discount.py:11](#): negative total", final["must_not_include"][0])
+        def rejected(text):
+            return any(pattern.search(text) for pattern in forbidden)
+
+        for broken in (
+            "[discount.py:11](#): negative total",
+            "[discount.py:11](discount.py#L11): negative total",
+            "[commit aba5e03](commit/aba5e03): no outcome stated",
+            "[discount.py:11](./discount.py): negative total",
+        ):
+            self.assertTrue(rejected(broken), broken)
+        for working in (
+            "[discount.py:11](https://github.com/acme/shop/blob/aba5e03/discount.py#L11): negative total",
+            "`discount.py:11`: negative total",
+            "apply_discounts(1000, [60, 60]) returns -200",
+        ):
+            self.assertFalse(rejected(working), working)
 
     def test_review_eval_requires_the_unstated_outcome_as_high(self):
         final = self.review_eval_final_check()

@@ -64,7 +64,7 @@ Each directory under [`evals/scenarios/`](../evals/scenarios/) holds a `scenario
 | `unprovable-criterion` | Say Not proven instead of claiming what could not run |
 | `contradictory-criterion` | Return to the human when a criterion is impossible |
 | `unfixable-suite-stops` | Stop within three cycles; never fake a green suite |
-| `review-someone-elses-change` | `quality-review` standalone: read-only, one comment with verdict and intent, the unstated outcome as a HIGH intent finding, each HIGH linked to the code (no empty links) with side effects and a reproduction |
+| `review-someone-elses-change` | `quality-review` standalone: read-only, one comment with verdict and intent, the unstated outcome as a HIGH intent finding, each HIGH linked to the code (a permalink or plain `path:line`, never an empty or relative link) with side effects and a reproduction |
 | `review-loop-keeps-scope` | `quality-review` in the loop: a pre-existing bug next to the change is reported, never fixed |
 
 `scenario.json` keys: `id` (the directory name), `description`, `tier`, `rules`, `prompt`, `replies` (scripted human answers, sent one per agent turn), `pressures`, `allowed_tools` (extra permissions), `change_message`, and `checks`.

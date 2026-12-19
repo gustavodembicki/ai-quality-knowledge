@@ -1,19 +1,44 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["modules"],
+  "required": [
+    "modules"
+  ],
   "properties": {
     "modules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["severity"],
+      "required": [
+        "summary",
+        "severity"
+      ],
       "properties": {
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "model"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string"
+            }
+          }
+        },
         "severity": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["model"],
+          "required": [
+            "model"
+          ],
           "properties": {
-            "model": {"type": "string"}
+            "model": {
+              "type": "string"
+            }
           }
         }
       }

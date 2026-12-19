@@ -27,7 +27,7 @@ Every finding states its severity, its location as `file:line`, and a concrete f
 
 ## Steps
 
-1. Get the full diff and the intent behind it: the approved contract, the pull request description, or the requester's words.
+1. Start from the summary stage's note. When that stage is disabled, get the full diff and the intent behind it: the approved contract, the pull request description, or the requester's words.
 2. Read the changed files and the code they call or that calls them, as far as needed to confirm or drop each suspicion.
 3. Run the tests and checks that cover the change when the environment allows, and note what ran and what could not.
 4. Keep only the findings that meet the rules above, and classify each one.

@@ -98,6 +98,7 @@ class QualityReviewSkillTests(unittest.TestCase):
 
         self.assertEqual(set(profile["modules"]), {name for name, _ in self.stages()})
         self.assertEqual(profile["modules"]["severity"], {"model": ""})
+        self.assertEqual(profile["modules"]["summary"], {"enabled": True, "model": ""})
         self.assertEqual(self.profile_errors(profile), [])
 
     def test_profile_accepts_a_model_per_module(self):
@@ -126,6 +127,35 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertIn("`severity` always runs", profile)
         self.assertIn("cannot switch models", profile)
         self.assertIn("use the defaults and say so", profile)
+
+    def test_summary_opens_the_review(self):
+        names = [name for name, _ in self.stages()]
+
+        self.assertEqual(names[:2], ["summary", "severity"])
+
+    def test_summary_states_intent_change_size_and_risk_before_any_finding(self):
+        summary = self.module("summary")
+        note = self.section(summary, "## Write")
+
+        self.assertIn("before looking for defects", self.section(summary, "## Rule"))
+        for field in ("**Intent:**", "**Change:**", "**Size:**", "**Risk areas:**", "**Not covered:**"):
+            self.assertIn(field, note)
+        self.assertIn("(inferred)", note)
+        self.assertIn("too large to read in full", self.section(summary, "## Stop and say so"))
+        self.assertIn("a candidate finding", self.section(summary, "## Stop and say so"))
+        self.assertIn("When the profile disables this stage", summary)
+
+    def test_severity_starts_from_the_summary(self):
+        self.assertIn("summary stage", self.section(self.module("severity"), "## Steps"))
+
+    def test_summary_can_be_skipped_but_not_given_unknown_keys(self):
+        skipped = self.profile()
+        skipped["modules"]["summary"]["enabled"] = False
+        unknown = self.profile()
+        unknown["modules"]["summary"]["length"] = 5
+
+        self.assertEqual(self.profile_errors(skipped), [])
+        self.assertTrue(self.profile_errors(unknown))
 
 
 if __name__ == "__main__":

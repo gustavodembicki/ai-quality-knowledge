@@ -19,7 +19,8 @@ Then run the enabled stages below in order, each through its module, with the mo
 
 | # | Stage | Module | Purpose |
 |---|---|---|---|
-| 1 | **severity** | [`modules/severity.md`](modules/severity.md) | Find what is wrong with the change and classify each finding. |
+| 1 | **summary** | [`modules/summary.md`](modules/summary.md) | State the intent, the change, its size, and its risk areas before judging it. |
+| 2 | **severity** | [`modules/severity.md`](modules/severity.md) | Find what is wrong with the change and classify each finding. |
 
 ## Adding a stage
 
@@ -43,6 +44,7 @@ A project tunes the review for everyone who works on it with `.ai-quality/review
 ```json
 {
   "modules": {
+    "summary": {"enabled": true, "model": ""},
     "severity": {"model": ""}
   }
 }

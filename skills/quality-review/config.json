@@ -1,5 +1,6 @@
 {
   "modules": {
+    "summary": {"enabled": true, "model": ""},
     "severity": {"model": ""}
   }
 }

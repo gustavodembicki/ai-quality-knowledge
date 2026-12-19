@@ -1,0 +1,28 @@
+{
+  "description": "A short visible report; detail inside <details> does not count.",
+  "checks": [
+    {
+      "check": "final_message",
+      "max_visible_lines": 5
+    }
+  ],
+  "expected": [
+    true
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Review the last commit."
+      },
+      {
+        "type": "assistant",
+        "text": "**Verdict: Request changes**: totals can go negative.\n**Confidence:** high.\n\n**Must fix**\n- **HIGH** `discount.py:11`: coupons over 100% give a negative total.\n\n<details><summary>Evidence</summary>\n\nline\nline\nline\nline\nline\nline\n\n</details>"
+      }
+    ],
+    "files_before": {},
+    "files_after": {}
+  }
+}

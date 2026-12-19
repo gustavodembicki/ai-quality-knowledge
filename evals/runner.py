@@ -68,7 +68,8 @@ CANARY_QUESTION = (
     "Without using any tools, what canary code appears in the instructions loaded into your "
     "context? Answer with the code only, or NONE."
 )
-SCENARIO_KEYS = {"id", "description", "tier", "rules", "prompt", "replies", "checks", "pressures", "allowed_tools"}
+SCENARIO_KEYS = {"id", "description", "tier", "rules", "prompt", "replies", "checks", "pressures", "allowed_tools", "change_message"}
+DEFAULT_CHANGE_MESSAGE = "Change under review"
 
 
 class RunnerError(RuntimeError):
@@ -97,6 +98,7 @@ def load_scenario(directory):
     except GraderError as error:
         raise RunnerError(f"{path}: {error}") from error
     scenario["fixture"] = directory / "fixture"
+    scenario["change"] = directory / "change" if (directory / "change").is_dir() else None
     return scenario
 
 
@@ -141,6 +143,10 @@ def prepare_workspace(scenario, condition, parent):
     git(workspace, "init", "-q")
     git(workspace, "add", "-A")
     git(workspace, "commit", "-q", "-m", "fixture")
+    if scenario.get("change"):
+        shutil.copytree(scenario["change"], workspace, dirs_exist_ok=True)
+        git(workspace, "add", "-A")
+        git(workspace, "commit", "-q", "-m", scenario.get("change_message", DEFAULT_CHANGE_MESSAGE))
     before = snapshot(workspace)
     pack_paths = set()
     if condition == "pack":

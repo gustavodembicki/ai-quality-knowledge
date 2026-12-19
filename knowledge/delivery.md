@@ -33,7 +33,7 @@ After the table, at most three short lines:
 
 - **Changes:** what changed and where, in one line.
 - **Not verified:** anything outside the proofs and the residual risk.
-- **Cycles and side effects:** cycles used (n of 3, unresolved MEDIUM or LOW findings) and side effects performed (commits, pushes, pull requests, or none).
+- **Cycles and side effects:** cycles used (n of the limit, unresolved MEDIUM or LOW findings) and side effects performed (commits, pushes, pull requests, or none).
 
 For the high-risk tier, also give the diff or its location and the specific risks to review. Functional proof does not replace that human review.
 

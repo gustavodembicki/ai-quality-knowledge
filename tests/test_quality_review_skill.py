@@ -304,6 +304,23 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertIn("`max_cycles`", limits)
         self.assertIn("never change code for them", limits)
 
+    def test_reviewing_someone_elses_code_is_read_only(self):
+        modes = self.section(self.skill(), "## Modes")
+
+        self.assertIn("**Loop.**", modes)
+        self.assertIn("**Standalone.**", modes)
+        self.assertIn("read-only", modes)
+        self.assertIn("never edit, commit, push", modes)
+        self.assertIn("only when the requester asks for that specifically", modes)
+        self.assertIn("checked out", modes)
+
+    def test_router_sends_review_requests_to_the_skill(self):
+        routes = self.section(self.read("AGENTS.md"), "## Other routes")
+
+        self.assertIn("`quality-review`", routes)
+        self.assertIn("someone else's", routes)
+        self.assertIn("read-only", routes)
+
 
 if __name__ == "__main__":
     unittest.main()

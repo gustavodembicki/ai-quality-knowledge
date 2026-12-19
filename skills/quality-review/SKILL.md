@@ -15,6 +15,11 @@ python3 scripts/profile.py --project .
 
 Then run the enabled stages below in order, each through its module, with the model the profile names. Read a module only when you reach its stage.
 
+## Modes
+
+- **Loop.** Inside the autonomous loop, on your own change and against the approved contract. The process stage decides what the next cycle fixes.
+- **Standalone.** Any other review, above all of someone else's code. It is read-only: never edit, commit, push, or comment on the pull request; the report you return is the only output. Post it, for example as a pull request comment, only when the requester asks for that specifically. Read the change with read-only commands (`git fetch`, `git diff base...head`, `git show`); never switch or reset what the person has checked out. Reproductions still run outside the project.
+
 ## Stages
 
 | # | Stage | Module | Purpose |

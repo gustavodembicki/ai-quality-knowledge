@@ -43,6 +43,7 @@ These target known failure modes and apply in every tier:
 | Git, commit, branch, push, pull request, or CI workflow | `knowledge/github.md` |
 | Long work, session resume or compaction, handoffs, or context budgeting | `knowledge/continuity.md` |
 | User explicitly asks to be grilled or to stress-test a design | `knowledge/grill-me.md` |
+| Review of code, a diff, a branch, or a pull request, including someone else's | The `quality-review` skill, read-only: report, never edit or post |
 
 Load the smallest union of applicable modules. Do not preload the knowledge directory; reuse guidance already loaded unless its source changed.
 

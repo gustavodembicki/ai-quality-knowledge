@@ -8,7 +8,7 @@ Turn the approved contract into a working, verified change without human interve
 
 1. **Implement** the smallest complete change toward the contract. For a behavior change, write the proving test first and observe it fail for the expected reason; a setup error or an immediate pass is not a valid failing state.
 2. **Verify** by running every proof in the contract plus the regression checks that cover the affected code (existing tests, lint, type checks, build, as the project requires). Record the commands and the observed results.
-3. **Review** the full diff against the contract, not against memory of what was intended. Use a fresh context or a separate reviewer when the harness allows; otherwise reread the contract and the diff from scratch. Classify findings:
+3. **Review** the full diff against the contract, not against memory of what was intended. Use a fresh context or a separate reviewer when the harness allows; otherwise reread the contract and the diff from scratch. When the `quality-review` skill is installed, review through it: its profile's `fix_threshold` replaces BLOCKER and HIGH below, and each finding it must fix carries a reproduction. Otherwise classify findings:
    - **BLOCKER:** likely security breach, data loss, or unsafe release.
    - **HIGH:** likely correctness failure or significant regression.
    - **MEDIUM / LOW:** bounded defect or worthwhile improvement.
@@ -18,8 +18,8 @@ Mechanical fixes inside a cycle (formatting, a typo, a missing import) do not co
 
 ## Limits
 
-- At most 3 cycles. If the exit condition is not met after the third, stop and deliver with status **Not complete**: what passed, what failed, the suspected cause, and a suggested next step. Never start a fourth cycle on your own.
-- MEDIUM and LOW findings do not block exit; report those left unfixed.
+- At most 3 cycles, or fewer when the review profile's `max_cycles` says so. If the exit condition is not met after the third, stop and deliver with status **Not complete**: what passed, what failed, the suspected cause, and a suggested next step. Never start a fourth cycle on your own.
+- MEDIUM and LOW findings (findings below `fix_threshold`) do not block exit: never change code for them; report them as unfixed.
 
 ## Mandatory return to the human
 

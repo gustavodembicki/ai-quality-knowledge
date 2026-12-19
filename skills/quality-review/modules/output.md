@@ -16,15 +16,15 @@ Write for a person who reads the report once, often someone else's code: lead wi
 The first line is one of:
 
 - **Approve**: no BLOCKER or HIGH; anything left is optional.
-- **Approve with notes**: no BLOCKER or HIGH, but MEDIUM findings worth doing soon.
-- **Request changes**: at least one BLOCKER or HIGH, or the change does not do what its intent says.
+- **Approve with notes**: nothing that must be fixed, but MEDIUM findings worth doing soon.
+- **Request changes**: at least one finding at or above the profile's `fix_threshold` (BLOCKER or HIGH by default), or the change does not do what its intent says.
 
 Follow it with a dash and the reason in one line. The second line is **Confidence:** high, medium, or low, and what it rests on: how much of the diff you read and which checks ran with their result.
 
 ## Sections
 
 - **Pros** and **Cons**: at most three each, concrete and about this change. When there is nothing worth saying, write "None worth noting" rather than inventing one.
-- **Must fix**: every BLOCKER and HIGH finding, one line each: level, `file:line`, what goes wrong and when, and the fix in a few words. Under each line, the evidence stage's record in a collapsed block titled with whether it reproduced and its reach. Omit the section when it is empty.
+- **Must fix**: every finding at or above the profile's `fix_threshold` (BLOCKER and HIGH by default), one line each: level, `file:line`, what goes wrong and when, and the fix in a few words. Under each line, the evidence stage's record in a collapsed block titled with whether it reproduced and its reach. Omit the section when it is empty.
 - **Not checked:** one line on what this review could not verify (tests not run, parts not read, a profile or model that could not be applied), or "nothing".
 - **Other findings** (collapsed): MEDIUM, then LOW, one line each in the same form, with their evidence when they have it. The summary title counts them.
 - **Summary and context** (collapsed): the summary stage's note, pre-existing problems, and the profile sources.

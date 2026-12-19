@@ -100,6 +100,7 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertEqual(profile["modules"]["severity"], {"model": ""})
         self.assertEqual(profile["modules"]["summary"], {"enabled": True, "model": ""})
         self.assertEqual(profile["modules"]["evidence"], {"enabled": True, "model": "", "required_from": "high"})
+        self.assertEqual(profile["modules"]["process"], {"fix_threshold": "high", "max_cycles": 3})
         self.assertEqual(profile["modules"]["output"], {"model": ""})
         self.assertEqual(self.profile_errors(profile), [])
 
@@ -126,7 +127,7 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertIn("`config.json`", profile)
         self.assertIn("`modules.<stage>.model`", profile)
         self.assertIn("`modules.<stage>.enabled`", profile)
-        self.assertIn("`severity` and `output` always run", profile)
+        self.assertIn("`severity`, `process`, and `output` always run", profile)
         self.assertIn("cannot switch models", profile)
         self.assertIn("use the defaults and say so", profile)
 
@@ -215,7 +216,7 @@ class QualityReviewSkillTests(unittest.TestCase):
     def test_evidence_runs_after_severity_and_before_output(self):
         names = [name for name, _ in self.stages()]
 
-        self.assertEqual(names, ["summary", "severity", "evidence", "output"])
+        self.assertEqual(names, ["summary", "severity", "evidence", "process", "output"])
 
     def test_findings_carry_a_reproduction_that_ran(self):
         evidence = self.module("evidence")
@@ -263,6 +264,45 @@ class QualityReviewSkillTests(unittest.TestCase):
             self.assertEqual(self.profile_errors(profile), [], level)
         profile["modules"]["evidence"]["required_from"] = "critical"
         self.assertTrue(self.profile_errors(profile))
+
+    def test_process_fixes_at_or_above_the_threshold_and_only_reports_the_rest(self):
+        process = self.module("process")
+        rule = self.section(process, "## Rule")
+        loop = self.section(process, "## In the autonomous loop")
+
+        self.assertIn("at or above `fix_threshold`", rule)
+        self.assertIn("never change code", rule)
+        self.assertIn("reproduction now passes", loop)
+        self.assertIn("pre-existing", loop)
+        self.assertIn("mandatory return", loop)
+        self.assertIn("`max_cycles`", loop)
+        self.assertIn("never more than 3", loop)
+
+    def test_process_threshold_never_lets_high_through_and_never_adds_cycles(self):
+        for threshold in ("high", "medium", "low"):
+            profile = self.profile()
+            profile["modules"]["process"]["fix_threshold"] = threshold
+            self.assertEqual(self.profile_errors(profile), [], threshold)
+        for field, value in (("fix_threshold", "blocker"), ("max_cycles", 4), ("max_cycles", 0), ("enabled", False)):
+            profile = self.profile()
+            profile["modules"]["process"][field] = value
+            self.assertTrue(self.profile_errors(profile), (field, value))
+
+    def test_report_must_fix_follows_the_threshold(self):
+        output = self.module("output")
+
+        self.assertIn("`fix_threshold`", self.section(output, "## Sections"))
+        self.assertIn("`fix_threshold`", self.section(output, "## Verdict"))
+
+    def test_loop_reviews_through_the_skill(self):
+        loop = self.read("knowledge/loop.md")
+        cycle = self.section(loop, "## Cycle")
+        limits = self.section(loop, "## Limits")
+
+        self.assertIn("`quality-review` skill", cycle)
+        self.assertIn("`fix_threshold`", cycle)
+        self.assertIn("`max_cycles`", limits)
+        self.assertIn("never change code for them", limits)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
     "summary": {"enabled": true, "model": ""},
     "severity": {"model": ""},
     "evidence": {"enabled": true, "model": "", "required_from": "high"},
+    "process": {"fix_threshold": "high", "max_cycles": 3},
     "output": {"model": ""}
   }
 }

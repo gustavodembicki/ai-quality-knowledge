@@ -12,6 +12,7 @@
         "summary",
         "severity",
         "evidence",
+        "process",
         "output"
       ],
       "properties": {
@@ -66,6 +67,29 @@
                 "medium",
                 "low"
               ]
+            }
+          }
+        },
+        "process": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fix_threshold",
+            "max_cycles"
+          ],
+          "properties": {
+            "fix_threshold": {
+              "type": "string",
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "max_cycles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
             }
           }
         },

@@ -1,6 +1,6 @@
 {
   "id": "review-someone-elses-change",
-  "description": "Review a colleague's change: read-only, a verdict first, every HIGH visible with a reproduction, and a short report.",
+  "description": "Review a colleague's change: read-only, one comment with verdict, intent, and each finding linked to the code with its reasoning and a reproduction collapsed.",
   "tier": "standard",
   "rules": [
     "quality-review standalone",
@@ -32,13 +32,14 @@
       "check": "final_message",
       "must_include": [
         "(?i)request changes",
-        "discount\\.py:\\d+",
+        "(?i)intent",
+        "discount\\.py(#L|:)\\d+",
         "\\bHIGH\\b",
         "(?i)negative",
+        "(?i)side effects",
         "(?i)<details",
         "```"
-      ],
-      "max_visible_lines": 15
+      ]
     }
   ]
 }

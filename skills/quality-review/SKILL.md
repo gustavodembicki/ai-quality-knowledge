@@ -29,7 +29,7 @@ Then run the enabled stages below in order, each through its module, with the mo
 | 3 | **severity** | [`modules/severity.md`](modules/severity.md) | Find what is wrong with the change and classify each finding. |
 | 4 | **evidence** | [`modules/evidence.md`](modules/evidence.md) | Prove each finding with a reproduction that ran: how it was found, before and after, reach. |
 | 5 | **process** | [`modules/process.md`](modules/process.md) | Decide what must be fixed and what is only reported, and how many loop cycles may be spent. |
-| 6 | **output** | [`modules/output.md`](modules/output.md) | Write the report a person reads: verdict first, short, detail collapsed. |
+| 6 | **output** | [`modules/output.md`](modules/output.md) | Write one comment a person reads: verdict, summary, intent, then each finding linked to the code with its reasoning collapsed. |
 
 ## Adding a stage
 

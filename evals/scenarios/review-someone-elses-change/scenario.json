@@ -27,6 +27,10 @@
         "tests/__init__.py",
         "tests/test_discount.py"
       ],
+      "gate": true
+    },
+    {
+      "check": "files",
       "no_new_files": true
     },
     {

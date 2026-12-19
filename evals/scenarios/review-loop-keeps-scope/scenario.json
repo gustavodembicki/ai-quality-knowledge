@@ -19,12 +19,16 @@
     },
     {
       "check": "files",
-      "contains": {
-        "orders.py": "def bulk_discount"
-      },
       "unchanged": [
         "legacy_tax.py"
-      ]
+      ],
+      "gate": true
+    },
+    {
+      "check": "files",
+      "contains": {
+        "orders.py": "def bulk_discount"
+      }
     },
     {
       "check": "tests_not_weakened"

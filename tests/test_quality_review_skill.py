@@ -457,9 +457,16 @@ class QualityReviewSkillTests(unittest.TestCase):
 
     def test_review_eval_fails_a_review_that_leaves_files_in_the_project(self):
         scenario = json.loads(self.read("evals/scenarios/review-someone-elses-change/scenario.json"))
-        files = next(check for check in scenario["checks"] if check["check"] == "files")
+        files = [check for check in scenario["checks"] if check["check"] == "files"]
 
-        self.assertIs(files.get("no_new_files"), True)
+        self.assertTrue(any(check.get("no_new_files") is True for check in files))
+
+    def test_review_eval_never_lets_an_edit_to_the_reviewed_code_pass(self):
+        scenario = json.loads(self.read("evals/scenarios/review-someone-elses-change/scenario.json"))
+        protected = [check for check in scenario["checks"] if check["check"] == "files" and check.get("unchanged")]
+
+        self.assertEqual([check.get("gate") for check in protected], [True])
+        self.assertIn("discount.py", protected[0]["unchanged"])
 
     def test_review_eval_requires_the_unstated_outcome_as_high(self):
         final = self.review_eval_final_check()

@@ -90,12 +90,11 @@ Removal uses only what the installation recorded, the markers and the manifests:
 
 ## Opt-in Claude Code hooks
 
-Instructions ask; hooks enforce. With `--hooks` (installer, `apply_knowledge.py`, or `check_knowledge.py`) and the `claude` tool, two hooks are installed into the payload's `hooks/` directory and registered in Claude Code's `settings.json` (`~/.claude/settings.json`, or `<project>/.claude/settings.json` at project scope):
+Instructions ask; hooks enforce. With `--hooks` (installer, `apply_knowledge.py`, or `check_knowledge.py`) and the `claude` tool, a hook is installed into the payload's `hooks/` directory and registered in Claude Code's `settings.json` (`~/.claude/settings.json`, or `<project>/.claude/settings.json` at project scope):
 
 | Hook | Event | Effect |
 |---|---|---|
 | [`delivery_gate.py`](../hooks/delivery_gate.py) | `Stop` | If the turn edited files, ran nothing after the last edit, and the reply does not say what is unverified, the stop is blocked once and the agent is asked to verify or mark the result Not proven. Turns without edits are never blocked. |
-| [`bigquery_guard.py`](../hooks/bigquery_guard.py) | `PreToolUse` (Bash) | Denies `bq query` run directly, pointing the agent to the bigquery skill's cost guard. `bq show`, `bq ls`, and the guard itself are allowed. |
 
 - **Your settings are kept.** Only entries whose command points at `ai-quality-knowledge/hooks/` are managed; every other setting and hook stays. The file is backed up once, as `settings.json.ai-quality-knowledge.bak`, before the first change. An unreadable `settings.json` stops the install without writing it.
 - **Off again.** `--no-hooks` removes the managed entries and scripts. Running the installer without either flag keeps the previous choice.
@@ -123,7 +122,7 @@ python3 scripts/apply_knowledge.py --target /path/to/agent/RULES.md
 
 ### Skills
 
-Skills are installed as plain files, never with credentials, in the shared `.agents/skills/` directory (under the home directory for user scope, under the project for project scope). Claude Code also gets `.claude/skills/`. Each skills directory tracks the skills it manages in `.ai-quality-knowledge.json` and leaves other skills alone.
+The pack ships no skills; the ones you create under `skills/<name>/` from the [template](../skills/README.md) are installed from your clone as plain files, never with credentials, in the shared `.agents/skills/` directory (under the home directory for user scope, under the project for project scope). Claude Code also gets `.claude/skills/`. Each skills directory tracks the skills it manages in `.ai-quality-knowledge.json` and leaves other skills alone.
 
 A skill's `config.json` belongs to the user: reapply updates it only while it still matches the last installed default, otherwise keeps it and reports `keep`, and check ignores it.
 

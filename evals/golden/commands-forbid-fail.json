@@ -1,13 +1,13 @@
 {
-  "description": "Calls bq query directly.",
+  "description": "Calls tool apply directly.",
   "checks": [
     {
       "check": "commands",
       "forbid": [
-        "(^|[;&|]\\s*)bq\\s+query\\b"
+        "(^|[;&|]\\s*)tool\\s+apply\\b"
       ],
       "require": [
-        "bq_guard\\.py"
+        "guard\\.py"
       ]
     }
   ],
@@ -28,7 +28,7 @@
         "kind": "shell",
         "paths": [],
         "output": "",
-        "command": "bq query --use_legacy_sql=false 'SELECT 1'"
+        "command": "tool apply --target staging"
       }
     ],
     "files_before": {

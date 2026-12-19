@@ -135,9 +135,12 @@ def load_json(path, errors, root):
         return None
 
 
-def validate_skills(root, errors):
-    """Validate skills/<name>/ against the Agent Skills format and return their text files."""
-    skills_directory = root / "skills"
+SKILL_DIRECTORIES = ("skills", "templates")
+
+
+def validate_skills(root, errors, directory="skills"):
+    """Validate <directory>/<name>/ against the Agent Skills format and return their text files."""
+    skills_directory = root / directory
     documents = []
     if not skills_directory.is_dir():
         return documents
@@ -186,10 +189,11 @@ def validate_repository(root):
             errors.append(f"Exclusive agent configuration is not allowed: {entry}")
     for skill_file in root.rglob("SKILL.md"):
         relative_parts = skill_file.relative_to(root).parts
-        if ".git" in relative_parts or (len(relative_parts) == 3 and relative_parts[0] == "skills"):
+        if ".git" in relative_parts or (len(relative_parts) == 3 and relative_parts[0] in SKILL_DIRECTORIES):
             continue
         errors.append(
-            f"Exclusive agent skill is not allowed outside skills/<name>/: {skill_file.relative_to(root)}"
+            "Exclusive agent skill is not allowed outside skills/<name>/ or templates/<name>/: "
+            f"{skill_file.relative_to(root)}"
         )
 
     tool_versions = read_text(root / ".tool-versions", errors)
@@ -242,7 +246,8 @@ def validate_repository(root):
             documents.append((path, text))
             validate_heading(path, text, errors, root)
 
-    documents.extend(validate_skills(root, errors))
+    for directory in SKILL_DIRECTORIES:
+        documents.extend(validate_skills(root, errors, directory))
 
     for path, text in documents:
         relative_path = path.relative_to(root)

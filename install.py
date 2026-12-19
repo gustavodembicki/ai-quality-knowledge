@@ -475,7 +475,7 @@ def parse_arguments(argv=None):
         action="store_const",
         const=True,
         default=None,
-        help="Claude Code only, opt-in: also install the delivery-evidence and BigQuery-guard hooks "
+        help="Claude Code only, opt-in: also install the delivery-evidence hook "
         "(default: the previous choice, otherwise off).",
     )
     hooks.add_argument("--no-hooks", dest="hooks", action="store_const", const=False, help="Remove the opt-in hooks.")

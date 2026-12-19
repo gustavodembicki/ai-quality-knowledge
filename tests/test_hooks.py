@@ -7,7 +7,6 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DELIVERY_GATE = REPOSITORY_ROOT / "hooks/delivery_gate.py"
-BIGQUERY_GUARD = REPOSITORY_ROOT / "hooks/bigquery_guard.py"
 
 
 def user(text):
@@ -104,55 +103,6 @@ class DeliveryGateTests(unittest.TestCase):
                     [sys.executable, str(DELIVERY_GATE)], input=stdin, capture_output=True, text=True, check=False
                 )
                 self.assertEqual((completed.returncode, completed.stdout), (0, ""))
-
-
-class BigQueryGuardTests(unittest.TestCase):
-    def decide(self, command, tool_name="Bash"):
-        completed = subprocess.run(
-            [sys.executable, str(BIGQUERY_GUARD)],
-            input=json.dumps({"tool_name": tool_name, "tool_input": {"command": command}}),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        if not completed.stdout.strip():
-            return None
-        return json.loads(completed.stdout)["hookSpecificOutput"]["permissionDecision"]
-
-    def test_denies_direct_queries(self):
-        for command in (
-            "bq query 'SELECT 1'",
-            "bq --project_id=p query --use_legacy_sql=false 'SELECT 1'",
-            "bq -q --format=json query 'SELECT 1'",
-            "cd x && bq query 'SELECT 1'",
-            "echo q | xargs bq query",
-        ):
-            with self.subTest(command=command):
-                self.assertEqual(self.decide(command), "deny")
-
-    def test_allows_the_guard_and_metadata_commands(self):
-        for command in (
-            "python3 scripts/bq_guard.py --sql 'SELECT 1'",
-            "bq show --format=json p:d.t",
-            "bq ls p:d",
-            "grep -rn 'bq query' docs",
-        ):
-            with self.subTest(command=command):
-                self.assertIsNone(self.decide(command))
-
-    def test_adversarial_flags_do_not_backtrack(self):
-        completed = subprocess.run(
-            [sys.executable, str(BIGQUERY_GUARD)],
-            input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "bq -" + "-! -" * 40}}),
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=10,
-        )
-        self.assertEqual(completed.stdout, "")
-
-    def test_ignores_other_tools(self):
-        self.assertIsNone(self.decide("bq query 'SELECT 1'", tool_name="Read"))
 
 
 if __name__ == "__main__":

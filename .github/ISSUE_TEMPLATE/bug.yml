@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the installer, scripts, skills, or guidance does not work as documented.
+description: Something in the installer, scripts, skill template, or guidance does not work as documented.
 labels: [bug]
 body:
   - type: textarea

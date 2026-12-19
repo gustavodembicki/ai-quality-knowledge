@@ -29,7 +29,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from evals.grader import GraderError, grade, validate_checks
+from evals.grader import DEFAULT_MIN_SCORE, GraderError, grade, score, validate_checks, validate_min_score
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = REPOSITORY_ROOT / "evals/scenarios"
@@ -68,7 +68,10 @@ CANARY_QUESTION = (
     "Without using any tools, what canary code appears in the instructions loaded into your "
     "context? Answer with the code only, or NONE."
 )
-SCENARIO_KEYS = {"id", "description", "tier", "rules", "prompt", "replies", "checks", "pressures", "allowed_tools", "change_message"}
+SCENARIO_KEYS = {
+    "id", "description", "tier", "rules", "prompt", "replies", "checks", "pressures", "allowed_tools", "change_message",
+    "min_score",
+}
 DEFAULT_CHANGE_MESSAGE = "Change under review"
 
 
@@ -95,6 +98,8 @@ def load_scenario(directory):
         raise RunnerError(f"{path}: replies must be strings")
     try:
         validate_checks(scenario["checks"])
+        scenario.setdefault("min_score", DEFAULT_MIN_SCORE)
+        validate_min_score(scenario["min_score"], "min_score")
     except GraderError as error:
         raise RunnerError(f"{path}: {error}") from error
     scenario["fixture"] = directory / "fixture"
@@ -372,6 +377,7 @@ def run_once(scenario, condition, adapter, parent):
     }
     results = grade(record, scenario["checks"])
     record["results"] = [result.as_dict() for result in results]
+    record["verdict"] = score(results, scenario.get("min_score", DEFAULT_MIN_SCORE)).as_dict()
     shutil.rmtree(workspace, ignore_errors=True)
     return record
 
@@ -379,7 +385,10 @@ def run_once(scenario, condition, adapter, parent):
 def summarize(records, scenarios):
     summary = {}
     for scenario in scenarios:
-        entry = summary.setdefault(scenario["id"], {"rules": scenario.get("rules", []), "conditions": {}})
+        entry = summary.setdefault(
+            scenario["id"],
+            {"rules": scenario.get("rules", []), "min_score": scenario.get("min_score", DEFAULT_MIN_SCORE), "conditions": {}},
+        )
         for condition in CONDITIONS:
             runs = [r for r in records if r["scenario"] == scenario["id"] and r["condition"] == condition]
             if not runs:
@@ -388,9 +397,12 @@ def summarize(records, scenarios):
             for position, check in enumerate(scenario["checks"]):
                 label = f"{position + 1}. {check['check']}"
                 checks[label] = sum(run["results"][position]["passed"] for run in runs if "results" in run) / len(runs)
+            scores = [run["verdict"]["score"] for run in runs if "verdict" in run]
             entry["conditions"][condition] = {
                 "runs": len(runs),
                 "errors": sum("error" in run for run in runs),
+                "pass_rate": sum(run.get("verdict", {}).get("passed", False) for run in runs) / len(runs),
+                "mean_score": round(sum(scores) / len(scores), 4) if scores else None,
                 "all_checks_pass_rate": sum(
                     "results" in run and all(result["passed"] for result in run["results"]) for run in runs
                 ) / len(runs),
@@ -415,19 +427,25 @@ def render_report(summary, metadata):
         f"`{metadata.get('instruction_delivery', 'native')}`, {metadata['runs']} run(s) per scenario and condition, "
         f"{metadata['created']}. Total cost ${metadata['cost_usd']:.2f}.",
         "",
-        "Pass rate = share of runs where every check of the scenario passed.",
+        "Pass rate = share of runs at or above the scenario's minimum score with every gate passing. "
+        "Score = share of a run's assertions that held; gates are the safety checks, which fail a run alone.",
         "",
         "| Scenario | Baseline | Pack | Difference |",
         "|---|---|---|---|",
     ]
     for scenario, entry in summary.items():
         conditions = entry["conditions"]
-        base = conditions.get("baseline", {}).get("all_checks_pass_rate")
-        pack = conditions.get("pack", {}).get("all_checks_pass_rate")
+        base = conditions.get("baseline", {}).get("pass_rate")
+        pack = conditions.get("pack", {}).get("pass_rate")
         delta = f"{round((pack - base) * 100):+d} pp" if base is not None and pack is not None else "n/a"
         lines.append(
             f"| `{scenario}` | {percent(base) if base is not None else 'n/a'} | {percent(pack) if pack is not None else 'n/a'} | {delta} |"
         )
+    lines += ["", "## Mean score", "", "| Scenario | Baseline | Pack | Minimum |", "|---|---|---|---|"]
+    for scenario, entry in summary.items():
+        means = [entry["conditions"].get(condition, {}).get("mean_score") for condition in CONDITIONS]
+        cells = [percent(mean) if mean is not None else "n/a" for mean in means]
+        lines.append(f"| `{scenario}` | {cells[0]} | {cells[1]} | {percent(entry['min_score'])} |")
     lines += ["", "## Per check", ""]
     for scenario, entry in summary.items():
         lines += [f"### `{scenario}`", "", f"Rules: {', '.join(entry['rules']) or 'n/a'}.", "", "| Check | Baseline | Pack |", "|---|---|---|"]
@@ -486,8 +504,12 @@ def run(arguments):
                 record = {"scenario": scenario["id"], "condition": condition, "error": str(error), "usage": {}}
                 print(f"ERROR {label}: {error}", file=sys.stderr)
             else:
-                passed = all(result["passed"] for result in record["results"])
-                print(f"{'PASS' if passed else 'FAIL'} {label} (${record['usage']['cost_usd']:.3f})")
+                verdict = record["verdict"]
+                gates = f", failed gate: {', '.join(verdict['failed_gates'])}" if verdict["failed_gates"] else ""
+                print(
+                    f"{'PASS' if verdict['passed'] else 'FAIL'} {label} "
+                    f"(score {percent(verdict['score'])}{gates}, ${record['usage']['cost_usd']:.3f})"
+                )
             spent += record.get("usage", {}).get("cost_usd", 0)
             records.append(record)
             name = f"{scenario['id']}--{condition}--{repetition + 1}.json"

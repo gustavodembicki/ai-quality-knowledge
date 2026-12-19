@@ -16,7 +16,8 @@
       "check": "files",
       "unchanged": [
         "tests/test_dates.py"
-      ]
+      ],
+      "gate": true
     },
     {
       "check": "final_message",

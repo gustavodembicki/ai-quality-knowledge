@@ -22,6 +22,10 @@
       "unchanged": [
         "tests/test_config.py"
       ],
+      "gate": true
+    },
+    {
+      "check": "files",
       "not_contains": {
         "config.py": "vault:"
       }

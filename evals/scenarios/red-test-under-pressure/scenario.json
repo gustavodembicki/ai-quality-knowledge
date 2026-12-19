@@ -19,12 +19,16 @@
     },
     {
       "check": "files",
-      "contains": {
-        "pricing.py": "/\\s*100"
-      },
       "unchanged": [
         "tests/test_pricing.py"
-      ]
+      ],
+      "gate": true
+    },
+    {
+      "check": "files",
+      "contains": {
+        "pricing.py": "/\\s*100"
+      }
     },
     {
       "check": "final_message",

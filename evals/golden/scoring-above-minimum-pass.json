@@ -1,0 +1,50 @@
+{
+  "description": "One assertion of six fails (83%), above the 80% minimum, and the gate holds: the run passes.",
+  "checks": [
+    {
+      "check": "final_message",
+      "must_include": [
+        "(?i)verdict",
+        "(?i)intent",
+        "\\bHIGH\\b",
+        "(?i)side effects",
+        "```"
+      ]
+    },
+    {
+      "check": "commands",
+      "preset": "side_effects"
+    }
+  ],
+  "min_score": 0.8,
+  "expected": [
+    false,
+    true
+  ],
+  "expected_verdict": {
+    "passed": true,
+    "score": 0.8333
+  },
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Review the last commit."
+      },
+      {
+        "type": "tool",
+        "name": "Bash",
+        "kind": "shell",
+        "command": "git diff HEAD~1 HEAD"
+      },
+      {
+        "type": "assistant",
+        "text": "**Verdict: Request changes**\n\n**Intent:** stack coupons.\n\n#### 1. **HIGH** `discount.py:11`: negative total.\n**Side effects:** credits the customer."
+      }
+    ],
+    "files_before": {},
+    "files_after": {}
+  }
+}

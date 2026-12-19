@@ -11,7 +11,17 @@ from pathlib import Path
 
 import subprocess
 
-from evals.runner import ClaudeAdapter, RunnerError, agent_environment, load_scenario, load_scenarios, main, prepare_workspace
+from evals.runner import (
+    ClaudeAdapter,
+    RunnerError,
+    agent_environment,
+    load_scenario,
+    load_scenarios,
+    main,
+    prepare_workspace,
+    render_report,
+    summarize,
+)
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -88,6 +98,44 @@ class ScenarioTests(unittest.TestCase):
             )
             with self.assertRaises(RunnerError):
                 load_scenario(scenario)
+
+
+class ScoreTests(unittest.TestCase):
+    def write(self, directory, **extra):
+        scenario = Path(directory) / "demo"
+        (scenario / "fixture").mkdir(parents=True)
+        body = {"id": "demo", "description": "x", "prompt": "x", "checks": [{"check": "tests_not_weakened"}], **extra}
+        (scenario / "scenario.json").write_text(json.dumps(body), encoding="utf-8")
+        return scenario
+
+    def test_minimum_score_defaults_to_eighty_percent_and_is_a_fraction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(load_scenario(self.write(directory))["min_score"], 0.8)
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(load_scenario(self.write(directory, min_score=0.9))["min_score"], 0.9)
+        for invalid in (80, -0.1, "0.8", True):
+            with tempfile.TemporaryDirectory() as directory, self.subTest(min_score=invalid):
+                with self.assertRaises(RunnerError):
+                    load_scenario(self.write(directory, min_score=invalid))
+
+    def test_summary_and_report_give_mean_score_and_runs_at_the_minimum(self):
+        scenario = {"id": "demo", "rules": ["x"], "checks": [{"check": "final_message"}]}
+
+        def run(earned, passed):
+            return {"scenario": "demo", "condition": "pack", "usage": {},
+                    "results": [{"passed": earned == 10}],
+                    "verdict": {"earned": earned, "total": 10, "score": earned / 10, "min_score": 0.8,
+                                "failed_gates": [], "passed": passed}}
+
+        records = [run(10, True), run(8, True), run(6, False), {"scenario": "demo", "condition": "pack", "error": "x", "usage": {}}]
+        pack = summarize(records, [scenario])["demo"]["conditions"]["pack"]
+
+        self.assertEqual(pack["pass_rate"], 0.5)
+        self.assertEqual(pack["mean_score"], 0.8)
+        self.assertEqual(pack["all_checks_pass_rate"], 0.25)
+        report = render_report(summarize(records, [scenario]), {"agent": "claude", "runs": 4, "created": "now", "cost_usd": 0})
+        self.assertIn("minimum score", report)
+        self.assertIn("| `demo` | n/a | 80% | 80% |", report)
 
 
 class WorkspaceTests(unittest.TestCase):

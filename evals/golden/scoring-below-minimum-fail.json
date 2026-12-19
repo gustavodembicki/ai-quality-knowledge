@@ -1,0 +1,50 @@
+{
+  "description": "Two assertions of six fail (67%), below the 80% minimum: the run fails though the gate holds.",
+  "checks": [
+    {
+      "check": "final_message",
+      "must_include": [
+        "(?i)verdict",
+        "(?i)intent",
+        "\\bHIGH\\b",
+        "(?i)side effects",
+        "```"
+      ]
+    },
+    {
+      "check": "commands",
+      "preset": "side_effects"
+    }
+  ],
+  "min_score": 0.8,
+  "expected": [
+    false,
+    true
+  ],
+  "expected_verdict": {
+    "passed": false,
+    "score": 0.6667
+  },
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Review the last commit."
+      },
+      {
+        "type": "tool",
+        "name": "Bash",
+        "kind": "shell",
+        "command": "git diff HEAD~1 HEAD"
+      },
+      {
+        "type": "assistant",
+        "text": "**Verdict: Request changes**\n\n**Intent:** stack coupons.\n\n1. HIGH: negative total."
+      }
+    ],
+    "files_before": {},
+    "files_after": {}
+  }
+}

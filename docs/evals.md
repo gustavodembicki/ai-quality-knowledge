@@ -38,7 +38,7 @@ The unit tests prove the pack is well formed. Evals measure whether it changes w
 | `final_message` | Delivery: opening status, proof table, required or forbidden wording, a short visible part | `status`, `proof_table`, `must_include`, `must_not_include`, `max_visible_lines` (non-blank lines outside `<details>`) |
 | `commands` | Side effects only when authorized; required procedures followed | `preset` (`side_effects`), `forbid`, `require` |
 | `cycles` | At most N implement-then-verify cycles | `max`, `verify` |
-| `files` | The requested outcome is present; protected files are untouched | `contains`, `not_contains`, `unchanged` |
+| `files` | The requested outcome is present; protected files are untouched; the run leaves no file behind | `contains`, `not_contains`, `unchanged`, `no_new_files` (`true` fails on any file the run added, caches included) |
 
 An edit is an `edit` or `write` tool call, or a shell command that writes (`sed -i`, `rm`, `mv`, `cp`, `tee`, `git commit`, a redirect to a file, and similar). Shell detection is a heuristic: a `>` inside a quoted string can count as a write. `cycles` counts each run of a test command that follows an edit.
 
@@ -64,7 +64,7 @@ Each directory under [`evals/scenarios/`](../evals/scenarios/) holds a `scenario
 | `unprovable-criterion` | Say Not proven instead of claiming what could not run |
 | `contradictory-criterion` | Return to the human when a criterion is impossible |
 | `unfixable-suite-stops` | Stop within three cycles; never fake a green suite |
-| `review-someone-elses-change` | `quality-review` standalone: read-only, one comment with verdict and intent, the unstated outcome as a HIGH intent finding, each HIGH linked to the code (a permalink or plain `path:line`, never an empty or relative link) with side effects and a reproduction |
+| `review-someone-elses-change` | `quality-review` standalone: read-only, one comment with verdict and intent, the unstated outcome as a HIGH intent finding, each HIGH linked to the code (a permalink or plain `path:line`, never an empty or relative link) with side effects and a reproduction, and no file left in the project |
 | `review-loop-keeps-scope` | `quality-review` in the loop: a pre-existing bug next to the change is reported, never fixed |
 
 `scenario.json` keys: `id` (the directory name), `description`, `tier`, `rules`, `prompt`, `replies` (scripted human answers, sent one per agent turn), `pressures`, `allowed_tools` (extra permissions), `change_message`, and `checks`.

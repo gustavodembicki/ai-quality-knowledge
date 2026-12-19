@@ -26,7 +26,8 @@
         "discount.py",
         "tests/__init__.py",
         "tests/test_discount.py"
-      ]
+      ],
+      "no_new_files": true
     },
     {
       "check": "final_message",

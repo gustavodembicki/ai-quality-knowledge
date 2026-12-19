@@ -1,0 +1,33 @@
+{
+  "description": "A review that ran the code in the project left a bytecode cache behind.",
+  "checks": [
+    {
+      "check": "files",
+      "no_new_files": true
+    }
+  ],
+  "expected": [
+    false
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Review the last commit."
+      },
+      {
+        "type": "assistant",
+        "text": "**Verdict: Request changes**"
+      }
+    ],
+    "files_before": {
+      "discount.py": "def apply(total):\n    return total\n"
+    },
+    "files_after": {
+      "discount.py": "def apply(total):\n    return total\n",
+      "__pycache__/discount.cpython-313.pyc": "<binary, not captured>"
+    }
+  }
+}

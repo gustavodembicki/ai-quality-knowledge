@@ -9,7 +9,7 @@ This file is the always-on entry point. It does not teach engineering practice; 
 Work moves through three phases, scaled by the proportionality table below:
 
 1. **Intake** — investigate, then reach a human-approved contract: intent, verifiable acceptance criteria, and how each criterion will be proven. Load `knowledge/intake.md`.
-2. **Autonomous loop** — implement, verify, and review without human intervention, for at most 3 cycles, with a mandatory return to the human if the contract proves wrong. Load `knowledge/loop.md`.
+2. **Autonomous loop** — implement, verify, and review without human intervention, for at most 3 cycles, with a mandatory return to the human if the contract proves wrong. Load `knowledge/loop.md`. The review always runs before delivery, however small the change: through the `quality-review` skill when it is installed.
 3. **Delivery** — start with the status, then a table `| # | Criterion | Proof | Evidence | Result |` with evidence executed in this session for every acceptance criterion, then at most three short lines. Load `knowledge/delivery.md` only for high-risk or user-visible changes, or a pull request.
 
 For standard or high-risk work, your first reply is the contract: no file edits until the human approves it. Load each module only when you reach its phase. Keep turns few: issue independent reads and commands together, and do not rerun a check that already passed on unchanged code.

@@ -2,7 +2,7 @@
 
 ## Rule
 
-Every finding at or above the profile's `required_from` level (default `high`: BLOCKER and HIGH) carries a reproduction that ran in this session and shows the failure happening. A reader should be able to see how the finding was reached, rerun it, and judge whether it is a common path or a corner case, without trusting the reviewer.
+Every finding at or above the profile's `required_from` level (default `high`: BLOCKER and HIGH) carries a reproduction that ran in this session and shows the failure happening. Intent findings from the intent stage need a reproduction only when the expected outcome is not delivered. A reader should be able to see how the finding was reached, rerun it, and judge whether it is a common path or a corner case, without trusting the reviewer.
 
 ## Build the reproduction
 

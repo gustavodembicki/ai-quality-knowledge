@@ -25,10 +25,11 @@ Then run the enabled stages below in order, each through its module, with the mo
 | # | Stage | Module | Purpose |
 |---|---|---|---|
 | 1 | **summary** | [`modules/summary.md`](modules/summary.md) | State the intent, the change, its size, and its risk areas before judging it. |
-| 2 | **severity** | [`modules/severity.md`](modules/severity.md) | Find what is wrong with the change and classify each finding. |
-| 3 | **evidence** | [`modules/evidence.md`](modules/evidence.md) | Prove each finding with a reproduction that ran: how it was found, before and after, reach. |
-| 4 | **process** | [`modules/process.md`](modules/process.md) | Decide what must be fixed and what is only reported, and how many loop cycles may be spent. |
-| 5 | **output** | [`modules/output.md`](modules/output.md) | Write the report a person reads: verdict first, short, detail collapsed. |
+| 2 | **intent** | [`modules/intent.md`](modules/intent.md) | Check that the intent is understood, states an expected outcome, and is delivered. |
+| 3 | **severity** | [`modules/severity.md`](modules/severity.md) | Find what is wrong with the change and classify each finding. |
+| 4 | **evidence** | [`modules/evidence.md`](modules/evidence.md) | Prove each finding with a reproduction that ran: how it was found, before and after, reach. |
+| 5 | **process** | [`modules/process.md`](modules/process.md) | Decide what must be fixed and what is only reported, and how many loop cycles may be spent. |
+| 6 | **output** | [`modules/output.md`](modules/output.md) | Write the report a person reads: verdict first, short, detail collapsed. |
 
 ## Adding a stage
 
@@ -40,7 +41,7 @@ A stage is one file under `modules/`, named after the stage and listed in the ta
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `modules.<stage>.enabled` | `true`, `false` | `true` | Run the stage or skip it. `severity`, `process`, and `output` always run, so they have no `enabled`; `process` sets policy, not work, so it has no `model` either. |
+| `modules.<stage>.enabled` | `true`, `false` | `true` | Run the stage or skip it. `intent`, `severity`, `process`, and `output` always run, so they have no `enabled`; `process` sets policy, not work, so it has no `model` either. |
 | `modules.evidence.required_from` | `blocker`, `high`, `medium`, `low` | `high` | The lowest level whose findings must carry a reproduction. |
 | `modules.process.fix_threshold` | `high`, `medium`, `low` | `high` | Findings at or above it must be fixed; the rest are only reported. |
 | `modules.process.max_cycles` | 1 to 3 | 3 | Loop cycles the fixes may take; it can lower the loop's limit of 3, never raise it. |
@@ -56,6 +57,7 @@ A project tunes the review for everyone who works on it with `.ai-quality/review
 {
   "modules": {
     "summary": {"enabled": true, "model": ""},
+    "intent": {"model": ""},
     "severity": {"model": ""},
     "evidence": {"enabled": true, "model": "", "required_from": "high"},
     "process": {"fix_threshold": "high", "max_cycles": 3},

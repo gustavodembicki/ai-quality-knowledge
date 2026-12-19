@@ -2,7 +2,7 @@
 
 ## Rule
 
-Every finding states its severity, its location as `file:line`, and a concrete failure scenario: the input or state, and the wrong outcome it produces. A finding you cannot tie to a failure scenario is neither BLOCKER nor HIGH.
+Every finding states its severity, its location as `file:line` (intent findings point where the intent stage says), and a concrete failure scenario: the input or state, and the wrong outcome it produces. A finding you cannot tie to a failure scenario is neither BLOCKER nor HIGH.
 
 ## Levels
 
@@ -13,6 +13,7 @@ Every finding states its severity, its location as `file:line`, and a concrete f
 | **MEDIUM** | A bounded defect: real, but with limited reach. | Edge case few inputs hit, missing error handling on an unlikely path, changed behavior without a test. |
 | **LOW** | An improvement that changes no behavior. | Naming, duplication, readability, a clearer message, style the repository's tools do not enforce. |
 
+- Intent findings come from the intent stage, with the levels it sets: an intent that cannot be understood is BLOCKER.
 - Classify by consequence, not by how hard the fix is.
 - A plausible failure you could not trace through the code is MEDIUM at most; say what would confirm it.
 - When the evidence fits two levels, pick the one the failure scenario supports, not the more alarming one.

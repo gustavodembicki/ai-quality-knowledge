@@ -10,6 +10,7 @@
       "additionalProperties": false,
       "required": [
         "summary",
+        "intent",
         "severity",
         "evidence",
         "process",
@@ -27,6 +28,18 @@
             "enabled": {
               "type": "boolean"
             },
+            "model": {
+              "type": "string"
+            }
+          }
+        },
+        "intent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model"
+          ],
+          "properties": {
             "model": {
               "type": "string"
             }

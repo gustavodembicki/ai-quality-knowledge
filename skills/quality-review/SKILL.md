@@ -7,7 +7,13 @@ description: Review a code change (a diff, a branch, or a pull request) in modul
 
 ## Rule
 
-Run the stages below in order, each through its module, relative to this skill directory. Read a module only when you reach its stage.
+First resolve the profile from the project root, relative to this skill directory:
+
+```bash
+python3 scripts/profile.py --project .
+```
+
+Then run the enabled stages below in order, each through its module, with the model the profile names. Read a module only when you reach its stage.
 
 ## Stages
 
@@ -29,3 +35,23 @@ A stage is one file under `modules/`, named after the stage and listed in the ta
 | `modules.<stage>.model` | A model name, or `""` | `""` | The model to run the stage with, through a subagent or a model switch. `""` keeps the current model. If your agent cannot switch models, run the stage with the current one and say so in the report. |
 
 A new stage adds its entry here and in the schema. If the profile is missing or does not match the schema, use the defaults and say so in the report.
+
+### Project profile
+
+A project tunes the review for everyone who works on it with `.ai-quality/review-profile.json` at its root. It is optional and sets only the keys it changes; everything else keeps the skill's default. `{}` is a valid starting point:
+
+```json
+{
+  "modules": {
+    "severity": {"model": ""}
+  }
+}
+```
+
+`python3 scripts/profile.py --project <root>` prints the effective profile and where it came from:
+
+| Exit | Meaning | Action |
+|---|---|---|
+| 0 | Profile resolved | Use the printed `profile` |
+| 2 | Project profile invalid; the printed profile is the skill defaults | Review with the defaults; tell the requester why the project profile was ignored |
+| 3 | The skill's own `config.json` is invalid | Fix it, or reinstall the pack; never edit the schema to make it pass |

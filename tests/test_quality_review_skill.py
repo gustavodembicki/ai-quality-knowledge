@@ -98,6 +98,7 @@ class QualityReviewSkillTests(unittest.TestCase):
 
         self.assertEqual(set(profile["modules"]), {name for name, _ in self.stages()})
         self.assertEqual(profile["modules"]["severity"], {"model": ""})
+        self.assertEqual(profile["modules"]["intent"], {"model": ""})
         self.assertEqual(profile["modules"]["summary"], {"enabled": True, "model": ""})
         self.assertEqual(profile["modules"]["evidence"], {"enabled": True, "model": "", "required_from": "high"})
         self.assertEqual(profile["modules"]["process"], {"fix_threshold": "high", "max_cycles": 3})
@@ -134,7 +135,7 @@ class QualityReviewSkillTests(unittest.TestCase):
     def test_summary_opens_the_review(self):
         names = [name for name, _ in self.stages()]
 
-        self.assertEqual(names[:2], ["summary", "severity"])
+        self.assertEqual(names[:2], ["summary", "intent"])
 
     def test_summary_states_intent_change_size_and_risk_before_any_finding(self):
         summary = self.module("summary")
@@ -216,7 +217,7 @@ class QualityReviewSkillTests(unittest.TestCase):
     def test_evidence_runs_after_severity_and_before_output(self):
         names = [name for name, _ in self.stages()]
 
-        self.assertEqual(names, ["summary", "severity", "evidence", "process", "output"])
+        self.assertEqual(names, ["summary", "intent", "severity", "evidence", "process", "output"])
 
     def test_findings_carry_a_reproduction_that_ran(self):
         evidence = self.module("evidence")
@@ -320,6 +321,36 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertIn("`quality-review`", routes)
         self.assertIn("someone else's", routes)
         self.assertIn("read-only", routes)
+
+    def test_intent_is_judged_before_the_code(self):
+        intent = self.module("intent")
+        checks = self.section(intent, "## Checks")
+
+        self.assertIn("before the code", self.section(intent, "## Rule"))
+        positions = [checks.index(name) for name in ("**Understood.**", "**Expected outcome stated.**", "**Expected outcome delivered.**")]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_intent_failures_have_fixed_levels(self):
+        levels = self.section(self.module("intent"), "## Findings")
+
+        self.assertIn("| Intent cannot be understood | **BLOCKER** |", levels)
+        self.assertIn("| Expected outcome not stated | **HIGH** |", levels)
+        self.assertIn("| Expected outcome not delivered | **HIGH** |", levels)
+        self.assertIn("only guess from the code", self.section(self.module("intent"), "## Checks"))
+
+    def test_intent_findings_point_at_where_intent_should_be(self):
+        intent = self.module("intent")
+
+        self.assertIn("pull request description", self.section(intent, "## Findings"))
+        self.assertIn("decision a reviewer cannot make", self.section(intent, "## Findings"))
+        self.assertIn("intent stage", self.section(self.module("severity"), "## Levels"))
+        self.assertIn("intent stage", self.section(self.module("evidence"), "## Rule"))
+
+    def test_intent_always_runs(self):
+        skipped = self.profile()
+        skipped["modules"]["intent"]["enabled"] = False
+
+        self.assertTrue(self.profile_errors(skipped))
 
 
 if __name__ == "__main__":

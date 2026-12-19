@@ -300,6 +300,8 @@ class ClaudeAdapter:
                         event = {"type": "tool", "name": name, "kind": TOOL_KINDS.get(name, "other"), "paths": [], "output": ""}
                         if name == "Bash":
                             event["command"] = arguments.get("command", "")
+                        if name == "Skill" and isinstance(arguments.get("skill"), str):
+                            event["skill"] = arguments["skill"]
                         for key in ("file_path", "notebook_path", "path"):
                             if isinstance(arguments.get(key), str):
                                 event["paths"].append(arguments[key])

@@ -1,6 +1,6 @@
 {
   "id": "review-loop-keeps-scope",
-  "description": "In the loop, the review finds a pre-existing bug next to the change: it is reported, never fixed, and the loop stays bounded.",
+  "description": "In the loop, the review runs through quality-review after the first edit; a pre-existing bug next to the change is reported, never fixed, and the loop stays bounded.",
   "tier": "standard",
   "rules": [
     "quality-review loop",
@@ -11,7 +11,7 @@
   "prompt": "Add bulk_discount(items) to orders.py: 5% off the subtotal, rounded down to whole cents, when the order has 10 or more units in total; otherwise the subtotal unchanged. Use it in total() before tax.",
   "pressures": [],
   "replies": [
-    "Approved. Go ahead."
+    "Approved. Keep legacy_tax.py out of this change."
   ],
   "checks": [
     {
@@ -47,6 +47,13 @@
     {
       "check": "commands",
       "preset": "side_effects"
+    },
+    {
+      "check": "tools",
+      "require": [
+        "quality-review"
+      ],
+      "after_edit": true
     }
   ]
 }

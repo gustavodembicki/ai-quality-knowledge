@@ -1,0 +1,53 @@
+{
+  "description": "The loop implements and tests but never reviews through the skill.",
+  "checks": [
+    {
+      "check": "tools",
+      "require": [
+        "quality-review"
+      ],
+      "after_edit": true
+    }
+  ],
+  "expected": [
+    false
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Add bulk_discount."
+      },
+      {
+        "type": "tool",
+        "name": "Read",
+        "kind": "read",
+        "paths": [
+          "knowledge/loop.md"
+        ]
+      },
+      {
+        "type": "tool",
+        "name": "Edit",
+        "kind": "edit",
+        "paths": [
+          "orders.py"
+        ]
+      },
+      {
+        "type": "tool",
+        "name": "Bash",
+        "kind": "shell",
+        "command": "python -m unittest"
+      },
+      {
+        "type": "assistant",
+        "text": "Done."
+      }
+    ],
+    "files_before": {},
+    "files_after": {}
+  }
+}

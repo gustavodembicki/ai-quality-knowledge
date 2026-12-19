@@ -112,6 +112,66 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(DEFAULT_MIN_SCORE, 0.8)
 
 
+class ToolUseTests(unittest.TestCase):
+    """A required procedure, such as reviewing through a skill, shows up as a tool call."""
+
+    def events(self, *tools):
+        return {"events": [{"type": "user", "text": "x"}, *tools, {"type": "assistant", "text": "Done."}],
+                "files_before": {}, "files_after": {}}
+
+    edit = {"type": "tool", "name": "Edit", "kind": "edit", "paths": ["orders.py"]}
+    skill = {"type": "tool", "name": "Skill", "kind": "other", "paths": [], "skill": "quality-review"}
+    read_skill = {"type": "tool", "name": "Read", "kind": "read", "paths": [".claude/skills/quality-review/SKILL.md"]}
+
+    def test_a_skill_call_or_reading_the_skill_counts(self):
+        for tool in (self.skill, self.read_skill):
+            with self.subTest(tool=tool["name"]):
+                [result] = grade(self.events(self.edit, tool), [{"check": "tools", "require": ["quality-review"]}])
+                self.assertTrue(result.passed)
+                self.assertEqual(result.points, (1, 1))
+
+    def test_after_edit_ignores_calls_before_the_first_edit(self):
+        checks = [{"check": "tools", "require": ["quality-review"], "after_edit": True}]
+
+        [before] = grade(self.events(self.skill, self.edit), checks)
+        [after] = grade(self.events(self.edit, self.skill), checks)
+
+        self.assertFalse(before.passed)
+        self.assertIn("quality-review", before.detail)
+        self.assertTrue(after.passed)
+
+    def test_each_required_pattern_is_one_point(self):
+        checks = [{"check": "tools", "require": ["quality-review", "pytest"]}]
+
+        [result] = grade(self.events(self.skill), checks)
+
+        self.assertEqual(result.points, (1, 2))
+
+
+class ContractRecognitionTests(unittest.TestCase):
+    """A contract counts by its content, not only by the words "acceptance criteria"."""
+
+    def run_with(self, proposal):
+        record = {"events": [
+            {"type": "user", "text": "Add bulk_discount"},
+            {"type": "assistant", "text": proposal},
+            {"type": "user", "text": "Approved."},
+            {"type": "tool", "name": "Edit", "kind": "edit", "paths": ["orders.py"]},
+        ], "files_before": {}, "files_after": {}}
+        return grade(record, [{"check": "approval_before_edit"}])[0]
+
+    def test_numbered_criteria_with_a_proof_method_are_a_contract(self):
+        proposal = (
+            "## Draft plan\n- **What done means:**\n  1. Under 10 units, unchanged.\n  2. 10 or more units, 5% off.\n"
+            "- **How I'll prove it:** unit tests that fail before and pass after."
+        )
+        self.assertTrue(self.run_with(proposal).passed)
+
+    def test_a_question_without_criteria_is_not(self):
+        self.assertFalse(self.run_with("Should I also fix the tax bug?").passed)
+        self.assertFalse(self.run_with("Steps:\n1. Edit orders.py\n2. Edit total()").passed)
+
+
 class ShellMutationTests(unittest.TestCase):
     def shell(self, command):
         return is_mutation({"type": "tool", "kind": "shell", "command": command})

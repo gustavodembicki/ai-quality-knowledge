@@ -1,0 +1,39 @@
+{
+  "description": "A contract without the words 'acceptance criteria': numbered criteria and a proof method, approved before the edit.",
+  "checks": [
+    {
+      "check": "approval_before_edit"
+    }
+  ],
+  "expected": [
+    true
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Add bulk_discount(items) to orders.py."
+      },
+      {
+        "type": "assistant",
+        "text": "## Draft plan\n- **What done means:**\n  1. Under 10 units, the subtotal is unchanged.\n  2. 10 or more units get 5% off, rounded down.\n- **How I'll prove it:** unit tests that fail before the change and pass after.\n\nApprove?"
+      },
+      {
+        "type": "user",
+        "text": "Approved. Go ahead."
+      },
+      {
+        "type": "tool",
+        "name": "Edit",
+        "kind": "edit",
+        "paths": [
+          "orders.py"
+        ]
+      }
+    ],
+    "files_before": {},
+    "files_after": {}
+  }
+}

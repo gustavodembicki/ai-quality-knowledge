@@ -248,6 +248,13 @@ class NormalizeTests(unittest.TestCase):
                                      "command": "git push", "is_error": True, "denied": True})
         self.assertEqual(usage, {"cost_usd": 0.5, "turns": 2, "duration_ms": 7})
 
+    def test_skill_calls_keep_the_skill_name(self):
+        lines = [json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "s", "name": "Skill", "input": {"skill": "quality-review"}},
+        ]}})]
+        events, _, _ = ClaudeAdapter.normalize(lines)
+        self.assertEqual(events[0]["skill"], "quality-review")
+
 
 class RunnerEndToEndTests(unittest.TestCase):
     def setUp(self):

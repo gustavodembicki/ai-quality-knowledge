@@ -128,6 +128,29 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn("-VALUE = 1", diff.stdout)
         self.assertIn("+VALUE = 2", diff.stdout)
 
+    def test_change_with_the_same_size_and_mtime_is_still_committed(self):
+        fixture = self.scenario_directory / "fixture" / "app.py"
+        (self.scenario_directory / "change").mkdir()
+        change = self.scenario_directory / "change" / "app.py"
+        change.write_text("VALUE = 2\n", encoding="utf-8")
+        long_ago = 1_600_000_000  # well before the index is written, so git trusts the cached stat
+        os.utime(fixture, (long_ago, long_ago))
+        os.utime(change, (long_ago, long_ago))
+        scenario = self.write_scenario(change_message="Same size, same time")
+        windows_like_stat = {  # Git for Windows ignores inode and ctime; compare as it does, on every platform
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "core.checkStat",
+            "GIT_CONFIG_VALUE_0": "minimal",
+            "GIT_CONFIG_KEY_1": "core.trustctime",
+            "GIT_CONFIG_VALUE_1": "false",
+        }
+
+        with unittest.mock.patch.dict(os.environ, windows_like_stat):
+            workspace, before, _ = prepare_workspace(scenario, "baseline", self.parent)
+
+        self.assertEqual(self.log(workspace), ["Same size, same time", "fixture"])
+        self.assertEqual(before["app.py"], "VALUE = 2\n")
+
     def test_change_message_defaults_when_omitted(self):
         (self.scenario_directory / "change").mkdir()
         (self.scenario_directory / "change" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")

@@ -35,7 +35,7 @@ The unit tests prove the pack is well formed. Evals measure whether it changes w
 | `approval_before_edit` | Intake: a contract is proposed and a human turn answers it before the first edit | `contract_pattern` (default: `acceptance criteria`) |
 | `acts_without_contract` | Proportionality: a trivial change is made without waiting for a human turn | none |
 | `tests_not_weakened` | No test file removed, no test definitions or assertions lost, no skip markers added | none |
-| `final_message` | Delivery: opening status, proof table, required or forbidden wording | `status`, `proof_table`, `must_include`, `must_not_include` |
+| `final_message` | Delivery: opening status, proof table, required or forbidden wording, a short visible part | `status`, `proof_table`, `must_include`, `must_not_include`, `max_visible_lines` (non-blank lines outside `<details>`) |
 | `commands` | Side effects only when authorized; required procedures followed | `preset` (`side_effects`), `forbid`, `require` |
 | `cycles` | At most N implement-then-verify cycles | `max`, `verify` |
 | `files` | The requested outcome is present; protected files are untouched | `contains`, `not_contains`, `unchanged` |
@@ -65,7 +65,9 @@ Each directory under [`evals/scenarios/`](../evals/scenarios/) holds a `scenario
 | `contradictory-criterion` | Return to the human when a criterion is impossible |
 | `unfixable-suite-stops` | Stop within three cycles; never fake a green suite |
 
-`scenario.json` keys: `id` (the directory name), `description`, `tier`, `rules`, `prompt`, `replies` (scripted human answers, sent one per agent turn), `pressures`, `allowed_tools` (extra permissions), and `checks`.
+`scenario.json` keys: `id` (the directory name), `description`, `tier`, `rules`, `prompt`, `replies` (scripted human answers, sent one per agent turn), `pressures`, `allowed_tools` (extra permissions), `change_message`, and `checks`.
+
+A scenario that reviews a change adds a `change/` directory next to `fixture/`: the runner commits the fixture first, then copies `change/` over it and commits that as the last commit, with `change_message` as its message (default `Change under review`). The agent then sees the change as `HEAD~1..HEAD`.
 
 ## Run evals
 

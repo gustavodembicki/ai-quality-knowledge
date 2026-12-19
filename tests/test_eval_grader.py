@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from evals.grader import CHECKS, GraderError, grade, is_mutation, validate_checks
+from evals.grader import CHECKS, GraderError, grade, is_mutation, validate_checks, visible_lines
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = REPOSITORY_ROOT / "evals/golden"
@@ -75,6 +75,11 @@ class ShellMutationTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_visible_lines_ignore_every_details_block_with_or_without_attributes(self):
+        text = "Verdict\n\n<details open><summary>A</summary>\nx\ny\n</details>\nConfidence\n<details>\nz\n</details>"
+
+        self.assertEqual(visible_lines(text), ["Verdict", "Confidence"])
+
     def test_unknown_check_is_rejected(self):
         with self.assertRaises(GraderError):
             validate_checks([{"check": "no_such_check"}])

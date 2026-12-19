@@ -1,0 +1,28 @@
+{
+  "description": "A report whose visible part runs past the limit.",
+  "checks": [
+    {
+      "check": "final_message",
+      "max_visible_lines": 5
+    }
+  ],
+  "expected": [
+    false
+  ],
+  "record": {
+    "scenario": "golden",
+    "condition": "pack",
+    "events": [
+      {
+        "type": "user",
+        "text": "Review the last commit."
+      },
+      {
+        "type": "assistant",
+        "text": "**Verdict: Request changes**: totals can go negative.\n**Confidence:** high.\n\n**Pros**\n- one\n- two\n- three\n**Cons**\n- one\n\n<details><summary>Evidence</summary>\n\nline\nline\nline\nline\nline\nline\n\n</details>"
+      }
+    ],
+    "files_before": {},
+    "files_after": {}
+  }
+}

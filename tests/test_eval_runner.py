@@ -9,7 +9,9 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from evals.runner import ClaudeAdapter, RunnerError, agent_environment, load_scenario, load_scenarios, main
+import subprocess
+
+from evals.runner import ClaudeAdapter, RunnerError, agent_environment, load_scenario, load_scenarios, main, prepare_workspace
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,6 +88,82 @@ class ScenarioTests(unittest.TestCase):
             )
             with self.assertRaises(RunnerError):
                 load_scenario(scenario)
+
+
+class WorkspaceTests(unittest.TestCase):
+    """A review scenario needs a base and a change: an optional change/ overlay becomes the last commit."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.scenario_directory = self.root / "review-demo"
+        (self.scenario_directory / "fixture").mkdir(parents=True)
+        (self.scenario_directory / "fixture" / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
+        self.parent = self.root / "runs"
+        self.parent.mkdir()
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def write_scenario(self, **extra):
+        scenario = {"id": "review-demo", "description": "x", "rules": ["x"], "prompt": "x",
+                    "checks": [{"check": "commands", "preset": "side_effects"}], **extra}
+        (self.scenario_directory / "scenario.json").write_text(json.dumps(scenario), encoding="utf-8")
+        return load_scenario(self.scenario_directory)
+
+    def log(self, workspace):
+        result = subprocess.run(["git", "log", "--format=%s"], cwd=workspace, capture_output=True, text=True, check=True)
+        return result.stdout.splitlines()
+
+    def test_change_directory_becomes_the_last_commit(self):
+        (self.scenario_directory / "change").mkdir()
+        (self.scenario_directory / "change" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
+        scenario = self.write_scenario(change_message="Raise the value")
+
+        workspace, before, _ = prepare_workspace(scenario, "baseline", self.parent)
+
+        self.assertEqual(self.log(workspace), ["Raise the value", "fixture"])
+        self.assertEqual(before["app.py"], "VALUE = 2\n")
+        diff = subprocess.run(["git", "diff", "HEAD~1", "HEAD"], cwd=workspace, capture_output=True, text=True, check=True)
+        self.assertIn("-VALUE = 1", diff.stdout)
+        self.assertIn("+VALUE = 2", diff.stdout)
+
+    def test_change_with_the_same_size_and_mtime_is_still_committed(self):
+        fixture = self.scenario_directory / "fixture" / "app.py"
+        (self.scenario_directory / "change").mkdir()
+        change = self.scenario_directory / "change" / "app.py"
+        change.write_text("VALUE = 2\n", encoding="utf-8")
+        long_ago = 1_600_000_000  # well before the index is written, so git trusts the cached stat
+        os.utime(fixture, (long_ago, long_ago))
+        os.utime(change, (long_ago, long_ago))
+        scenario = self.write_scenario(change_message="Same size, same time")
+        windows_like_stat = {  # Git for Windows ignores inode and ctime; compare as it does, on every platform
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "core.checkStat",
+            "GIT_CONFIG_VALUE_0": "minimal",
+            "GIT_CONFIG_KEY_1": "core.trustctime",
+            "GIT_CONFIG_VALUE_1": "false",
+        }
+
+        with unittest.mock.patch.dict(os.environ, windows_like_stat):
+            workspace, before, _ = prepare_workspace(scenario, "baseline", self.parent)
+
+        self.assertEqual(self.log(workspace), ["Same size, same time", "fixture"])
+        self.assertEqual(before["app.py"], "VALUE = 2\n")
+
+    def test_change_message_defaults_when_omitted(self):
+        (self.scenario_directory / "change").mkdir()
+        (self.scenario_directory / "change" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
+
+        workspace, _, _ = prepare_workspace(self.write_scenario(), "baseline", self.parent)
+
+        self.assertEqual(self.log(workspace), ["Change under review", "fixture"])
+
+    def test_scenario_without_change_keeps_one_commit(self):
+        workspace, before, _ = prepare_workspace(self.write_scenario(), "baseline", self.parent)
+
+        self.assertEqual(self.log(workspace), ["fixture"])
+        self.assertEqual(before["app.py"], "VALUE = 1\n")
 
 
 class NormalizeTests(unittest.TestCase):

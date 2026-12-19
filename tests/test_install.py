@@ -191,7 +191,7 @@ class InstallerTests(unittest.TestCase):
         skills = [line for line in self.output if f"skills{sep} " in line]
         self.assertEqual(len(skills), 2)
         for line in skills:
-            self.assertIn("files: example-skill, second-skill)", line)
+            self.assertIn("files: example-skill, quality-review, second-skill)", line)
         self.assertIn(f"  create  ~{sep}.codex{sep}AGENTS.md", self.output)
         self.assertFalse(any(str(self.home) in line for line in self.output))
         total = next(line for line in self.output if line.endswith(" create") and "changes:" in line)

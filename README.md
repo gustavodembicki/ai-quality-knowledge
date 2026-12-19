@@ -24,9 +24,11 @@ Works with Codex, Claude Code, Devin CLI, pi, Gemini CLI, OpenCode, and any agen
 - **Constraints target known agent failure modes**: no unproven claims, no weakened tests, no unauthorized side effects.
 - **Context stays small**: the [`AGENTS.md`](AGENTS.md) router is always on; modules in [`knowledge/`](knowledge/) load only when needed, never all at once ([module list](docs/development.md#knowledge-modules)).
 
-## Your own skills
+## Skills
 
-The pack ships no skills; it gives you a template to write your own in the open [Agent Skills](https://agentskills.io/specification) format. Copy [`templates/example-skill/`](templates/example-skill/) to `skills/<name>/`, follow [`skills/README.md`](skills/README.md), and install from your clone: the installer delivers your skills to every selected agent and keeps your edited `config.json` on update.
+The pack ships one skill, [`quality-review`](skills/quality-review/SKILL.md): it reviews a diff, a branch, or a pull request in modular stages and classifies each finding as BLOCKER, HIGH, MEDIUM, or LOW with a concrete failure scenario.
+
+It also gives you a template to write your own in the open [Agent Skills](https://agentskills.io/specification) format. Copy [`templates/example-skill/`](templates/example-skill/) to `skills/<name>/`, follow [`skills/README.md`](skills/README.md), and install from your clone: the installer delivers your skills to every selected agent and keeps your edited `config.json` on update.
 
 ## Requirements
 

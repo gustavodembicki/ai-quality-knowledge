@@ -1,0 +1,90 @@
+import re
+import unittest
+from pathlib import Path
+
+from scripts.validate_knowledge import parse_frontmatter
+
+
+STAGE_ROW = re.compile(r"^\| \d+ \| \*\*([a-z-]+)\*\* \| \[`(modules/[a-z-]+\.md)`\]\(\2\) \|", re.MULTILINE)
+
+
+class QualityReviewSkillTests(unittest.TestCase):
+    root = Path(__file__).resolve().parents[1]
+    skill_directory = root / "skills" / "quality-review"
+
+    def read(self, relative_path):
+        return (self.root / relative_path).read_text(encoding="utf-8")
+
+    def skill(self):
+        return (self.skill_directory / "SKILL.md").read_text(encoding="utf-8")
+
+    def module(self, name):
+        return (self.skill_directory / "modules" / f"{name}.md").read_text(encoding="utf-8")
+
+    def stages(self):
+        return STAGE_ROW.findall(self.section(self.skill(), "## Stages"))
+
+    def section(self, text, heading):
+        start = text.index(heading) + len(heading)
+        end = text.find("\n## ", start)
+        return text[start:] if end == -1 else text[start:end]
+
+    def test_skill_triggers_on_review_requests(self):
+        fields = parse_frontmatter(self.skill())
+
+        self.assertEqual(fields["name"], "quality-review")
+        description = fields["description"].lower()
+        for trigger in ("diff", "pull request", "someone else", "review step"):
+            self.assertIn(trigger, description)
+
+    def test_skill_orchestrates_stages_through_modules(self):
+        stages = self.stages()
+
+        self.assertIn(("severity", "modules/severity.md"), stages)
+        for name, path in stages:
+            self.assertEqual(path, f"modules/{name}.md")
+            self.assertTrue((self.skill_directory / path).is_file(), path)
+        self.assertIn("in order", self.section(self.skill(), "## Rule"))
+
+    def test_every_module_is_a_listed_stage(self):
+        listed = {path for _, path in self.stages()}
+        present = {f"modules/{path.name}" for path in (self.skill_directory / "modules").glob("*.md")}
+
+        self.assertEqual(present, listed)
+        for path in present:
+            self.assertTrue(self.read(f"skills/quality-review/{path}").startswith("# "), path)
+
+    def test_severity_has_four_levels_tied_to_behavior(self):
+        severity = self.section(self.module("severity"), "## Levels")
+        levels = ("| **BLOCKER** |", "| **HIGH** |", "| **MEDIUM** |", "| **LOW** |")
+
+        positions = [severity.index(level) for level in levels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("security breach, data loss, or unsafe release", severity)
+        self.assertIn("Changes or breaks behavior", severity)
+        self.assertIn("changes no behavior", severity)
+
+    def test_blocker_and_high_require_a_concrete_failure_scenario(self):
+        severity = self.module("severity")
+
+        self.assertIn("`file:line`", self.section(severity, "## Rule"))
+        self.assertIn("failure scenario", self.section(severity, "## Rule"))
+        self.assertIn("MEDIUM at most", self.section(severity, "## Levels"))
+
+    def test_only_findings_in_the_change_count(self):
+        validity = self.section(self.module("severity"), "## What counts as a finding")
+
+        self.assertIn("lines the change adds or modifies", validity)
+        self.assertIn("pre-existing", validity)
+        self.assertIn("never as findings of this change", validity)
+
+    def test_docs_say_the_pack_ships_this_skill_as_the_exception(self):
+        for path in ("README.md", "skills/README.md", "docs/development.md", "docs/installation.md"):
+            text = self.read(path)
+            self.assertFalse("ships no skills" in text, path)
+            self.assertIn("quality-review", text, path)
+        self.assertIn("the one exception", self.read("docs/development.md"))
+
+
+if __name__ == "__main__":
+    unittest.main()

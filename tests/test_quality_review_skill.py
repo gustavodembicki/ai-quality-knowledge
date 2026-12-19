@@ -1,8 +1,9 @@
+import json
 import re
 import unittest
 from pathlib import Path
 
-from scripts.validate_knowledge import parse_frontmatter
+from scripts.validate_knowledge import parse_frontmatter, schema_errors
 
 
 STAGE_ROW = re.compile(r"^\| \d+ \| \*\*([a-z-]+)\*\* \| \[`(modules/[a-z-]+\.md)`\]\(\2\) \|", re.MULTILINE)
@@ -84,6 +85,47 @@ class QualityReviewSkillTests(unittest.TestCase):
             self.assertFalse("ships no skills" in text, path)
             self.assertIn("quality-review", text, path)
         self.assertIn("the one exception", self.read("docs/development.md"))
+
+    def profile(self):
+        return json.loads((self.skill_directory / "config.json").read_text(encoding="utf-8"))
+
+    def profile_errors(self, profile):
+        schema = json.loads((self.skill_directory / "config.schema.json").read_text(encoding="utf-8"))
+        return schema_errors(profile, schema, "profile")
+
+    def test_default_profile_has_one_entry_per_stage_with_the_current_model(self):
+        profile = self.profile()
+
+        self.assertEqual(set(profile["modules"]), {name for name, _ in self.stages()})
+        self.assertEqual(profile["modules"]["severity"], {"model": ""})
+        self.assertEqual(self.profile_errors(profile), [])
+
+    def test_profile_accepts_a_model_per_module(self):
+        profile = self.profile()
+        profile["modules"]["severity"]["model"] = "a-smaller-model"
+
+        self.assertEqual(self.profile_errors(profile), [])
+
+    def test_profile_rejects_unknown_modules_and_skipping_severity(self):
+        unknown = self.profile()
+        unknown["modules"]["lint"] = {"model": ""}
+        skipped = self.profile()
+        skipped["modules"]["severity"]["enabled"] = False
+        wrong_type = self.profile()
+        wrong_type["modules"]["severity"]["model"] = 3
+
+        for profile in (unknown, skipped, wrong_type, {}):
+            self.assertTrue(self.profile_errors(profile), profile)
+
+    def test_skill_documents_the_profile(self):
+        profile = self.section(self.skill(), "## Profile")
+
+        self.assertIn("`config.json`", profile)
+        self.assertIn("`modules.<stage>.model`", profile)
+        self.assertIn("`modules.<stage>.enabled`", profile)
+        self.assertIn("`severity` always runs", profile)
+        self.assertIn("cannot switch models", profile)
+        self.assertIn("use the defaults and say so", profile)
 
 
 if __name__ == "__main__":

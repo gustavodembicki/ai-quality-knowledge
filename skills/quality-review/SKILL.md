@@ -13,7 +13,7 @@ First resolve the profile from the project root, relative to this skill director
 python3 scripts/profile.py --project .
 ```
 
-Then run the enabled stages below in order, each through its module, with the model the profile names. Read a module only when you reach its stage.
+Then run the enabled stages below in order, each through its module, with the model the profile names. Read each module in full when you reach its stage, before doing its work: this file only names the stages, while the levels, the evidence, and the report's format live in the modules. Listing `modules/` is not reading it. Never write the report without having read `modules/output.md` and `report-skeleton.md` in this session.
 
 ## Modes
 

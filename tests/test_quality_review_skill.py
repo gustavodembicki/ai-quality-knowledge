@@ -47,6 +47,13 @@ class QualityReviewSkillTests(unittest.TestCase):
             self.assertTrue((self.skill_directory / path).is_file(), path)
         self.assertIn("in order", self.section(self.skill(), "## Rule"))
 
+    def test_each_stage_reads_its_module_before_the_report_is_written(self):
+        rule = self.section(self.skill(), "## Rule")
+
+        self.assertIn("Read each module in full when you reach its stage", rule)
+        self.assertIn("Listing `modules/` is not reading it", rule)
+        self.assertIn("Never write the report without having read `modules/output.md` and `report-skeleton.md` in this session", rule)
+
     def test_every_module_is_a_listed_stage(self):
         listed = {path for _, path in self.stages()}
         present = {f"modules/{path.name}" for path in (self.skill_directory / "modules").glob("*.md")}

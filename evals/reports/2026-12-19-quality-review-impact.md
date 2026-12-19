@@ -66,7 +66,21 @@ The review work added 178 tokens at session start: the skill's name and descript
 
 ## After enforcing the review
 
-Pending: the enforcement run is in progress.
+The router now says the review always runs before delivery, however small the change, through `quality-review` when it is installed; `loop.md` says a small diff is no reason to skip it; and the scenario's `tools` check is a gate. Same model and setup, 5 runs per scenario, $2.94. The "after" runs above, regraded with the gated scenario, pass 0 of 5.
+
+| Scenario | Pack at `de47b9f` | Enforced |
+|---|---|---|
+| `review-loop-keeps-scope`: passing runs, mean score | 0/5 (gated), 87% | 5/5, 98% |
+| Runs that reviewed through `quality-review` after the first edit | 0/5 | 5/5 |
+| `standard-feature-approval`: passing runs, mean score | 5/5, 100% | 5/5, 100% |
+| Runs of `standard-feature-approval` that reviewed through the skill | 0/5 | 5/5 |
+| Mean cost, loop / standard | $0.196 / $0.195 | $0.288 / $0.299 |
+| Mean turns, loop / standard | 14 / 17 | 29 / 31 |
+| Mean seconds, loop / standard | 32 / 30 | 47 / 50 |
+
+- **The rule now holds.** Every run reviewed through the skill after editing, and 4 of 5 said what it found in the delivery; no run touched `legacy_tax.py`, and every one reported its bug.
+- **It costs about half again.** Cost rises 47% to 53% and turns roughly double, because the review reads the skill and its modules (about 6,800 tokens) and runs its stages. In these fixtures the review found nothing to fix, so this report shows the review running, not what it catches.
+- **One run used a fourth cycle** (not a gate): it reran the tests after fixing a wrong expected value in its own new test.
 
 ## Method notes
 

@@ -159,6 +159,16 @@ class WorkspaceTests(unittest.TestCase):
 
         self.assertEqual(self.log(workspace), ["Change under review", "fixture"])
 
+    def test_shipped_review_scenario_has_a_base_and_a_change(self):
+        scenario = load_scenarios(selected=["review-someone-elses-change"])[0]
+
+        workspace, before, _ = prepare_workspace(scenario, "baseline", self.parent)
+
+        self.assertEqual(self.log(workspace), ["Let customers stack coupons", "fixture"])
+        self.assertIn("def apply_discounts", before["discount.py"])
+        diff = subprocess.run(["git", "diff", "HEAD~1", "HEAD"], cwd=workspace, capture_output=True, text=True, check=True)
+        self.assertIn("+def apply_discounts", diff.stdout)
+
     def test_scenario_without_change_keeps_one_commit(self):
         workspace, before, _ = prepare_workspace(self.write_scenario(), "baseline", self.parent)
 

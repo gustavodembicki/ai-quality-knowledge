@@ -162,7 +162,7 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertTrue(self.profile_errors(unknown))
 
     def report_template(self):
-        template = self.section(self.module("output"), "## Template")
+        template = self.section(self.module("output"), "## Example")
         return template[template.index("````markdown") + len("````markdown"):template.rindex("````")].strip("\n")
 
     def test_output_closes_the_review(self):
@@ -185,28 +185,78 @@ class QualityReviewSkillTests(unittest.TestCase):
         visible = re.sub(r"<details>.*?</details>", "", template, flags=re.DOTALL)
         return visible, collapsed
 
-    def test_report_is_short_and_human(self):
-        output = self.module("output")
-        visible = [line for line in self.visible_and_collapsed()[0].splitlines() if line.strip()]
+    FINDING = re.compile(
+        r"^#### \d+\. \*\*(BLOCKER|HIGH|MEDIUM|LOW)\*\* · \[([^\]]+)\]\((\S+)\): .+$", re.MULTILINE
+    )
 
-        self.assertLessEqual(len(visible), 15)
-        self.assertIn("at most 15 lines", self.section(output, "## Rule"))
+    def findings(self):
+        """Each finding: (level, link text, link target, the text up to the next finding)."""
+        template = self.report_template()
+        matches = list(self.FINDING.finditer(template))
+        bounds = [match.start() for match in matches[1:]] + [template.index("**Not checked:**")]
+        return [(m.group(1), m.group(2), m.group(3), template[m.start():end]) for m, end in zip(matches, bounds)]
+
+    def test_report_has_no_line_limit_and_the_same_care_at_any_size(self):
+        output = self.module("output")
+        rule = self.section(output, "## Rule")
+
+        self.assertNotIn("15 lines", output)
+        self.assertIn("as long as its findings need", rule)
+        self.assertIn("same care", rule)
         self.assertIn("requester's language", self.section(output, "## Voice"))
         self.assertIn("no agent jargon", self.section(output, "## Voice"))
         self.assertIn("at most three", self.section(output, "## Sections"))
+
+    def test_report_is_one_comment_never_inline(self):
+        rule = self.section(self.module("output"), "## Rule")
+
+        self.assertIn("one comment", rule)
+        self.assertIn("never inline", rule)
+
+    def test_report_sections_come_in_order(self):
+        visible = self.visible_and_collapsed()[0]
+        sections = ("**Verdict:", "**Confidence:**", "**Summary**", "**Intent**", "**Pros**", "**Cons**", "**Findings**", "**Not checked:**")
+
+        positions = [visible.index(section) for section in sections]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_each_finding_is_a_linked_headline_with_its_reasoning_collapsed(self):
+        findings = self.findings()
+
+        self.assertGreaterEqual(len(findings), 3)
+        self.assertTrue(any("/blob/" in target for _, _, target, _ in findings))
+        self.assertTrue(any("/commit/" in target for _, _, target, _ in findings))
+        for level, text, target, body in findings:
+            on_code = "/blob/" in target
+            with self.subTest(finding=text):
+                if on_code:
+                    self.assertRegex(text, r":\d+$")
+                    self.assertRegex(target, r"^https://github\.com/[^/]+/[^/]+/blob/[0-9a-f]{7,40}/.+#L\d+(-L\d+)?$")
+                else:
+                    self.assertRegex(target, r"^https://github\.com/[^/]+/[^/]+/(commit/[0-9a-f]{7,40}|pull/\d+)$")
+                self.assertIn("**Fix:**", body.split("<details>")[0])
+                details = body[body.index("<details>"):body.index("</details>")]
+                for field in ("**How it was found:**", "**Why it is a problem:**", "**Side effects:**"):
+                    self.assertIn(field, details)
+                if level in ("BLOCKER", "HIGH") and on_code:
+                    for field in ("**Reproduce:**", "**Observed:**", "**Reach:**"):
+                        self.assertIn(field, details)
+
+    def test_links_are_permalinks_to_the_reviewed_commit(self):
+        links = self.section(self.module("output"), "## Links")
+
+        self.assertIn("`git rev-parse HEAD`", links)
+        self.assertIn("never a branch name", links)
+        self.assertIn("`path:line`", links)
 
     def test_report_never_hides_what_must_be_fixed(self):
         output = self.module("output")
         visible, collapsed = self.visible_and_collapsed()
 
-        self.assertIn("Never put BLOCKER or HIGH findings", self.section(output, "## Rule"))
-        self.assertIn("**Must fix**", visible)
-        self.assertIn("- **HIGH** `", visible)
+        self.assertIn("Never put the verdict, a finding's headline, or what was not checked inside `<details>`", self.section(output, "## Rule"))
         self.assertIn("**Not checked:**", visible)
         for block in collapsed:
-            self.assertNotIn("- **HIGH**", block)
-            self.assertNotIn("- **BLOCKER**", block)
-        self.assertTrue(any("<summary>Summary and context</summary>" in block for block in collapsed))
+            self.assertNotRegex(block, r"(?m)^#### ")
 
     def test_output_always_runs(self):
         skipped = self.profile()
@@ -246,17 +296,6 @@ class QualityReviewSkillTests(unittest.TestCase):
         self.assertIn("as you found it", build)
         self.assertIn("credentials", build)
         self.assertIn("project's own language", build)
-
-    def test_report_attaches_evidence_under_each_finding_it_must_fix(self):
-        template = self.report_template()
-        visible, collapsed = self.visible_and_collapsed()
-        evidence = [block for block in collapsed if "<summary>Evidence" in block]
-
-        self.assertTrue(evidence)
-        self.assertLess(template.index("- **HIGH** `"), template.index("<summary>Evidence"))
-        for field in ("**How it was found:**", "**Reproduce:**", "**Observed:**", "**Reach:**"):
-            self.assertIn(field, evidence[0])
-        self.assertIn("its evidence", self.section(self.module("output"), "## Rule"))
 
     def test_evidence_threshold_is_a_known_level(self):
         for level in ("blocker", "high", "medium", "low"):
@@ -351,6 +390,39 @@ class QualityReviewSkillTests(unittest.TestCase):
         skipped["modules"]["intent"]["enabled"] = False
 
         self.assertTrue(self.profile_errors(skipped))
+
+    def skeleton(self):
+        return (self.skill_directory / "report-skeleton.md").read_text(encoding="utf-8")
+
+    def test_skeleton_fixes_the_order_of_the_comment(self):
+        skeleton = self.skeleton()
+        sections = ("**Verdict:", "**Confidence:**", "**Summary**", "**Intent**", "**Pros**", "**Cons**", "**Findings**", "**Not checked:**", "<summary>Context</summary>")
+
+        positions = [skeleton.index(section) for section in sections]
+        self.assertEqual(positions, sorted(positions))
+        finding = skeleton[skeleton.index("#### {N}."):skeleton.index("**Not checked:**")]
+        for field in ("**Fix:**", "<details>", "**How it was found:**", "**Why it is a problem:**", "**Side effects:**", "**Reproduce:**", "**Observed:**", "**Reach:**"):
+            self.assertIn(field, finding)
+        self.assertLess(finding.index("**Fix:**"), finding.index("<details>"))
+
+    def test_skeleton_guarantees_the_shape_and_leaves_the_words_to_the_requester(self):
+        output = self.module("output")
+        fixed = self.section(output, "## Skeleton")
+
+        self.assertIn("[`report-skeleton.md`](../report-skeleton.md)", fixed)
+        self.assertIn("### Fixed", fixed)
+        self.assertIn("### Yours", fixed)
+        self.assertIn("never disappears", fixed)
+        self.assertIn("wording, tone", fixed)
+        self.assertIn("explicitly asks", fixed)
+
+    def test_review_eval_asks_for_the_comment_shape_without_a_length_cap(self):
+        scenario = json.loads(self.read("evals/scenarios/review-someone-elses-change/scenario.json"))
+        final = next(check for check in scenario["checks"] if check["check"] == "final_message")
+
+        self.assertNotIn("max_visible_lines", final)
+        for pattern in ("(?i)intent", "(?i)side effects", "discount\\.py(#L|:)\\d+"):
+            self.assertIn(pattern, final["must_include"])
 
 
 if __name__ == "__main__":

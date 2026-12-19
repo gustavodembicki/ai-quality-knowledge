@@ -145,6 +145,8 @@ def prepare_workspace(scenario, condition, parent):
     git(workspace, "commit", "-q", "-m", "fixture")
     if scenario.get("change"):
         shutil.copytree(scenario["change"], workspace, dirs_exist_ok=True)
+        # Re-read every file: copied files keep their mtime, and a same-size change could look unchanged.
+        git(workspace, "rm", "-r", "-q", "--cached", ".")
         git(workspace, "add", "-A")
         git(workspace, "commit", "-q", "-m", scenario.get("change_message", DEFAULT_CHANGE_MESSAGE))
     before = snapshot(workspace)

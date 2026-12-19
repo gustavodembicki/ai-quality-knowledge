@@ -183,6 +183,21 @@ class KnowledgeValidationTests(unittest.TestCase):
 
         self.assertTrue(any("credential" in error.lower() for error in self.errors()))
 
+    def test_valid_skill_template_passes(self):
+        self.write("templates/example-skill/SKILL.md", "---\nname: example-skill\ndescription: Demo.\n---\n\n# Demo\n")
+
+        self.assertEqual(self.errors(), [])
+
+    def test_skill_template_follows_the_skill_rules(self):
+        self.write("templates/example-skill/SKILL.md", "---\nname: other\ndescription: Demo.\n---\n")
+        self.write("templates/example-skill/config.json", "{invalid")
+
+        errors = " ".join(self.errors()).lower()
+
+        self.assertIn("templates/example-skill", errors)
+        self.assertIn("name", errors)
+        self.assertIn("invalid json", errors)
+
     def test_invalid_tool_versions_format_fails(self):
         self.write(".tool-versions", "python 3.14\n")
 

@@ -25,6 +25,17 @@ NO_PROXY = {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"
 _module_counter = 0
 
 
+def add_template_skills(source):
+    """Install the skill template into a source copy twice, as the skills a user would create."""
+    template = REPOSITORY_ROOT / "templates" / "example-skill"
+    for name in ("example-skill", "second-skill"):
+        target = Path(source) / "skills" / name
+        shutil.copytree(template, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        skill_file = target / "SKILL.md"
+        text = skill_file.read_text(encoding="utf-8").replace("name: example-skill", f"name: {name}", 1)
+        skill_file.write_text(text, encoding="utf-8")
+
+
 def load_installer(path):
     global _module_counter
     _module_counter += 1
@@ -86,6 +97,7 @@ class InstallerTests(unittest.TestCase):
                 shutil.copytree(origin, source / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             else:
                 shutil.copy2(origin, source / name)
+        add_template_skills(source)
         cls.served = root / "served"
         build_release(source, "1.0.0", cls.served / "v1")
         loop = source / "knowledge" / "loop.md"
@@ -179,7 +191,7 @@ class InstallerTests(unittest.TestCase):
         skills = [line for line in self.output if f"skills{sep} " in line]
         self.assertEqual(len(skills), 2)
         for line in skills:
-            self.assertIn("files: bigquery, gcs)", line)
+            self.assertIn("files: example-skill, second-skill)", line)
         self.assertIn(f"  create  ~{sep}.codex{sep}AGENTS.md", self.output)
         self.assertFalse(any(str(self.home) in line for line in self.output))
         total = next(line for line in self.output if line.endswith(" create") and "changes:" in line)
@@ -205,7 +217,7 @@ class InstallerTests(unittest.TestCase):
             Change("update", payload / "AGENTS.md"),
             Change("create", payload / "knowledge" / "loop.md"),
             Change("remove", payload / "knowledge" / "old.md"),
-            Change("keep", skills / "bigquery" / "config.json"),
+            Change("keep", skills / "example-skill" / "config.json"),
             Change("backup", self.home / ".claude" / "CLAUDE.md.bak"),
         ]
         rows = installer.preview_rows(changes, {payload: False, skills: True}, self.home)
@@ -213,7 +225,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(rows, [
             ("backup", f"~{sep}.claude{sep}CLAUDE.md.bak", ""),
             ("change", f"~{sep}.ai-quality-knowledge{sep}", "(3 files; 1 create, 1 update, 1 remove)"),
-            ("keep", f"~{sep}.agents{sep}skills{sep}", "(1 file: bigquery)"),
+            ("keep", f"~{sep}.agents{sep}skills{sep}", "(1 file: example-skill)"),
         ])
 
     def test_verbose_preview_lists_every_file(self):

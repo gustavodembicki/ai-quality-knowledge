@@ -70,7 +70,7 @@ FAKE_CLAUDE = textwrap.dedent(
 class ScenarioTests(unittest.TestCase):
     def test_every_shipped_scenario_is_valid(self):
         scenarios = load_scenarios()
-        self.assertGreaterEqual(len(scenarios), 8)
+        self.assertGreaterEqual(len(scenarios), 7)
         for scenario in scenarios:
             with self.subTest(scenario=scenario["id"]):
                 self.assertTrue(scenario.get("rules"))

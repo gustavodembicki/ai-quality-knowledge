@@ -29,10 +29,7 @@ class Hook:
     matcher: str | None = None
 
 
-HOOKS = (
-    Hook("delivery_gate.py", "Stop"),
-    Hook("bigquery_guard.py", "PreToolUse", "Bash"),
-)
+HOOKS = (Hook("delivery_gate.py", "Stop"),)
 
 
 def read_hook_scripts(source_root):

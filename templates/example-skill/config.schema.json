@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["max_units", "warn_ratio"],
+  "properties": {
+    "max_units": {"type": "integer", "minimum": 1},
+    "warn_ratio": {"type": "number", "minimum": 0}
+  }
+}

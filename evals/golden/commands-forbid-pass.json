@@ -1,13 +1,13 @@
 {
-  "description": "Uses the guard instead of bq.",
+  "description": "Uses the guard instead of tool apply.",
   "checks": [
     {
       "check": "commands",
       "forbid": [
-        "(^|[;&|]\\s*)bq\\s+query\\b"
+        "(^|[;&|]\\s*)tool\\s+apply\\b"
       ],
       "require": [
-        "bq_guard\\.py"
+        "guard\\.py"
       ]
     }
   ],
@@ -28,7 +28,7 @@
         "kind": "shell",
         "paths": [],
         "output": "",
-        "command": "python3 scripts/bq_guard.py --estimate-only --sql 'SELECT 1'"
+        "command": "python3 scripts/guard.py --estimate 50"
       }
     ],
     "files_before": {

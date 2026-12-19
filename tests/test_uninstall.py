@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,18 @@ from scripts.knowledge_adapters import (
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BACKUP_SUFFIX = ".ai-quality-knowledge.bak"
+SOURCE_ENTRIES = ("AGENTS.md", "LICENSE", "hooks", "knowledge", "skills")
+
+
+def add_template_skills(source):
+    """Install the skill template into a source copy twice, as the skills a user would create."""
+    template = REPOSITORY_ROOT / "templates" / "example-skill"
+    for name in ("example-skill", "second-skill"):
+        target = Path(source) / "skills" / name
+        shutil.copytree(template, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        skill_file = target / "SKILL.md"
+        text = skill_file.read_text(encoding="utf-8").replace("name: example-skill", f"name: {name}", 1)
+        skill_file.write_text(text, encoding="utf-8")
 
 
 def tree(path):
@@ -30,6 +43,22 @@ def tree(path):
 
 
 class UninstallTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source_directory = tempfile.TemporaryDirectory()
+        cls.source = Path(cls.source_directory.name)
+        for name in SOURCE_ENTRIES:
+            origin = REPOSITORY_ROOT / name
+            if origin.is_dir():
+                shutil.copytree(origin, cls.source / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            else:
+                shutil.copy2(origin, cls.source / name)
+        add_template_skills(cls.source)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.source_directory.cleanup()
+
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary_directory.name)
@@ -47,7 +76,7 @@ class UninstallTests(unittest.TestCase):
 
     def apply(self, tools=SELECTABLE_TOOLS, scope="user", **options):
         return apply_knowledge(
-            REPOSITORY_ROOT, tools, scope, home=self.home, project=self.project, environment={}, **options
+            self.source, tools, scope, home=self.home, project=self.project, environment={}, **options
         )
 
     def remove(self, tools=SELECTABLE_TOOLS, scope="user", **options):
@@ -85,7 +114,7 @@ class UninstallTests(unittest.TestCase):
 
     def check(self, tools, **options):
         return check_knowledge(
-            REPOSITORY_ROOT, tools, "user", home=self.home, project=self.project, environment={}, **options
+            self.source, tools, "user", home=self.home, project=self.project, environment={}, **options
         )
 
     def test_dry_run_writes_nothing_and_matches_the_real_run(self):
@@ -106,7 +135,7 @@ class UninstallTests(unittest.TestCase):
     def test_files_you_changed_are_kept_and_reinstall_still_works(self):
         self.apply(("codex",))
         module = self.home / ".ai-quality-knowledge" / "knowledge" / "loop.md"
-        config = self.home / ".agents" / "skills" / "bigquery" / "config.json"
+        config = self.home / ".agents" / "skills" / "example-skill" / "config.json"
         self.write(module, "my edited loop\n")
         self.write(config, '{"project": "mine"}\n')
 
@@ -117,7 +146,7 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(module.read_text(encoding="utf-8"), "my edited loop\n")
         self.assertEqual(config.read_text(encoding="utf-8"), '{"project": "mine"}\n')
         self.assertFalse((self.home / ".codex" / "AGENTS.md").exists())
-        self.assertFalse((self.home / ".agents" / "skills" / "gcs").exists())
+        self.assertFalse((self.home / ".agents" / "skills" / "second-skill").exists())
         self.assertEqual(self.leftovers(), [])
 
         self.apply(("codex",))

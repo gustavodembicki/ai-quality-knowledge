@@ -1,5 +1,5 @@
 name: Proposal
-description: Propose new guidance, a skill, an adapter, or a change to the process.
+description: Propose new guidance, a skill template improvement, an adapter, or a change to the process.
 labels: [enhancement]
 body:
   - type: textarea

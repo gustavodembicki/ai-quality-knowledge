@@ -15,7 +15,7 @@ python3 scripts/validate_knowledge.py .
 
 Tests live under [`tests/`](../tests/) and use only Python's standard library. They also assert the process contract itself (phases, tiers, cycle limit, mandatory return, proof table).
 
-The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials. For skills, it checks `SKILL.md` frontmatter (name matching the directory, lowercase and hyphens, description of at most 1024 characters), validates each `config.json` against its `config.schema.json`, and scans skill files for credentials. `SKILL.md` is allowed only in `skills/<name>/`.
+The validator checks required modules, router coverage, broken or orphaned routes, Markdown structure, UTF-8, router size, tool-exclusive source configuration, personal absolute paths, and likely credentials. For skills, it checks `SKILL.md` frontmatter (name matching the directory, lowercase and hyphens, description of at most 1024 characters), validates each `config.json` against its `config.schema.json`, and scans skill files for credentials. The same checks apply to the template in `templates/<name>/`, so it stays a valid starting point. `SKILL.md` is allowed only in `skills/<name>/` and `templates/<name>/`.
 
 ## Hooks
 
@@ -44,18 +44,9 @@ Every Markdown file under `knowledge/` must be routed by [`AGENTS.md`](../AGENTS
 
 ## Skills
 
-[`skills/`](../skills/) holds skills in the open [Agent Skills](https://agentskills.io/specification) format: one directory per skill with a `SKILL.md` (YAML frontmatter with `name` and `description`, then instructions), optional `scripts/`, and an optional `config.json` validated by `config.schema.json`. Agents load only a skill's name and description until a task needs it.
+The pack ships no skills. [`templates/example-skill/`](../templates/example-skill/) is the starting point for your own, in the open [Agent Skills](https://agentskills.io/specification) format: a `SKILL.md` (YAML frontmatter with `name` and `description`, then instructions), an optional `scripts/` with a stub guard, and an optional `config.json` validated by `config.schema.json`. [`skills/README.md`](../skills/README.md) explains how to copy it, what makes a skill worth keeping, and how to install it.
 
-Skills here direct the agent to use an application through a specific procedure, and they never hold credentials.
-
-A skill belongs in this repository only when all of these hold:
-
-- **It guards against a costly or unsafe mistake**, such as an unbounded cloud bill or an unauthorized mutation, not convenience alone.
-- **It is enforced by code, not prose**: a script the agent must go through (like `bq_guard.py`), with tests.
-- **It is configurable without editing it**: thresholds and prices in `config.json`, validated by `config.schema.json`, kept on update.
-- **It has an eval scenario** under `evals/scenarios/` that shows the agent following it.
-
-The current skills target Google Cloud because that is where they were needed first; skills for other providers are welcome on the same terms.
+The installer installs every `skills/<name>/` directory it finds; the template under `templates/` is never installed. Contributions improve the template and the installer's skill support, not new skills.
 
 ## CI
 

@@ -24,12 +24,9 @@ Works with Codex, Claude Code, Devin CLI, pi, Gemini CLI, OpenCode, and any agen
 - **Constraints target known agent failure modes**: no unproven claims, no weakened tests, no unauthorized side effects.
 - **Context stays small**: the [`AGENTS.md`](AGENTS.md) router is always on; modules in [`knowledge/`](knowledge/) load only when needed, never all at once ([module list](docs/development.md#knowledge-modules)).
 
-## Skills
+## Your own skills
 
-In the open [Agent Skills](https://agentskills.io/specification) format; they never hold credentials.
-
-- [`bigquery`](skills/bigquery/SKILL.md): every query goes through a cost guard with dry run and byte caps.
-- [`gcs`](skills/gcs/SKILL.md): Cloud Storage cost estimates for operations, listings, and projections.
+The pack ships no skills; it gives you a template to write your own in the open [Agent Skills](https://agentskills.io/specification) format. Copy [`templates/example-skill/`](templates/example-skill/) to `skills/<name>/`, follow [`skills/README.md`](skills/README.md), and install from your clone: the installer delivers your skills to every selected agent and keeps your edited `config.json` on update.
 
 ## Requirements
 

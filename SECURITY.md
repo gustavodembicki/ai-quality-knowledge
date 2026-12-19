@@ -14,9 +14,9 @@ Include the affected file or release, the steps to reproduce, and the impact. Yo
 
 - The installer (`install.py`): download, checksum verification, archive extraction, and file writes.
 - The apply and check scripts under `scripts/`: managed blocks, backups, manifests, and removals.
-- Skill guard scripts under `skills/`: anything that lets a query or operation bypass its cost or mutation guard.
+- The opt-in hook under `hooks/`: anything that makes it block or allow work other than documented.
 - Guidance under `knowledge/` that would lead an agent to perform an unauthorized side effect or leak a secret.
 
 ## Out of scope
 
-Behavior of the agents themselves (Codex, Claude Code, Devin, pi, and others), and of the cloud services the skills call.
+Behavior of the agents themselves (Codex, Claude Code, Devin, pi, and others), and skills you write from the template.

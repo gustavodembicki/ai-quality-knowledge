@@ -55,9 +55,7 @@ class ClaudeHooksInstallTests(unittest.TestCase):
             (REPOSITORY_ROOT / "hooks/delivery_gate.py").read_text(encoding="utf-8"),
         )
         self.assertTrue(any("ai-quality-knowledge/hooks/delivery_gate.py" in command for command in self.commands("Stop")))
-        groups = self.settings()["hooks"]["PreToolUse"]
-        self.assertEqual(groups[0]["matcher"], "Bash")
-        self.assertIn("bigquery_guard.py", groups[0]["hooks"][0]["command"])
+        self.assertEqual(sorted(self.settings()["hooks"]), ["Stop"])
         self.assertEqual(self.check(), [])
 
     def test_install_keeps_other_settings_and_hooks_and_backs_up_once(self):
@@ -117,7 +115,7 @@ class ClaudeHooksInstallTests(unittest.TestCase):
     def test_check_detects_missing_registration_and_script_drift(self):
         self.apply(hooks=True)
         settings = self.settings()
-        del settings["hooks"]["PreToolUse"]
+        del settings["hooks"]["Stop"]
         self.settings_file.write_text(json.dumps(settings), encoding="utf-8")
         (self.home / ".ai-quality-knowledge/hooks/delivery_gate.py").write_text("edited\n", encoding="utf-8")
 
